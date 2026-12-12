@@ -1,6 +1,7 @@
 import { sql } from "../db";
 import { ensureSeedData } from "../seed";
 import type {
+  FollowUp,
   Project,
   ProjectStage,
   WorkflowTemplate,
@@ -45,6 +46,15 @@ export async function listProjectStages(projectId: string) {
     `select * from project_stages
      where project_id = $1
      order by sort_order asc`,
+    [projectId],
+  );
+}
+
+export async function listFollowUpsForProject(projectId: string) {
+  return sql<FollowUp>(
+    `select * from follow_ups
+     where project_id = $1
+     order by status asc, due_at nulls last, created_at desc`,
     [projectId],
   );
 }

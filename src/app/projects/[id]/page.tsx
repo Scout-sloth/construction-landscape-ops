@@ -2,10 +2,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { createFollowUp } from "@/actions/contacts";
+import { completeFollowUp, createFollowUp } from "@/actions/contacts";
 import { advanceProjectStage, updateProjectStatus } from "@/actions/projects";
 import { PageHeader } from "@/components/page-header";
-import { getProject, listProjectStages } from "@/lib/queries/projects";
+import { formatDate } from "@/lib/format";
+import {
+  getProject,
+  listFollowUpsForProject,
+  listProjectStages,
+} from "@/lib/queries/projects";
 
 export default async function ProjectPage({
   params,
@@ -22,9 +27,10 @@ export default async function ProjectPage({
 
 async function ProjectDetail({ id }: { id: string }) {
   await connection();
-  const [project, stages] = await Promise.all([
+  const [project, stages, followUps] = await Promise.all([
     getProject(id),
     listProjectStages(id),
+    listFollowUpsForProject(id),
   ]);
   if (!project) notFound();
 
@@ -131,9 +137,9 @@ async function ProjectDetail({ id }: { id: string }) {
 
           <div className="panel animate-rise stagger-2" style={{ padding: "1.25rem" }}>
             <h2 className="h-display" style={{ margin: "0 0 1rem", fontSize: "1.2rem" }}>
-              Project follow-up
+              Project follow-ups
             </h2>
-            <form action={createFollowUp} className="stack">
+            <form action={createFollowUp} className="stack" style={{ marginBottom: "1rem" }}>
               <input type="hidden" name="project_id" value={project.id} />
               <div className="field">
                 <label htmlFor="title">Action</label>
@@ -147,6 +153,40 @@ async function ProjectDetail({ id }: { id: string }) {
                 Add follow-up
               </button>
             </form>
+            {followUps.length === 0 ? (
+              <p className="muted">No follow-ups yet.</p>
+            ) : (
+              <div className="stack">
+                {followUps.map((item) => (
+                  <div
+                    key={item.id}
+                    className="row space-between wrap"
+                    style={{
+                      padding: "0.65rem 0",
+                      borderBottom: "1px solid var(--line)",
+                    }}
+                  >
+                    <div>
+                      <p style={{ margin: 0, fontWeight: 600 }}>{item.title}</p>
+                      <p className="muted" style={{ margin: "0.2rem 0 0", fontSize: "0.9rem" }}>
+                        {item.status}
+                        {item.due_at ? ` · due ${formatDate(item.due_at)}` : ""}
+                      </p>
+                    </div>
+                    {item.status === "open" ? (
+                      <form action={completeFollowUp}>
+                        <input type="hidden" name="id" value={item.id} />
+                        <button className="btn btn-ghost" type="submit">
+                          Done
+                        </button>
+                      </form>
+                    ) : (
+                      <span className="badge badge-muted">done</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </section>

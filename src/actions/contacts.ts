@@ -118,10 +118,17 @@ export async function createFollowUp(formData: FormData) {
 export async function completeFollowUp(formData: FormData) {
   await requireViewer();
   const id = str(formData, "id");
+  const rows = await sql<{ contact_id: string | null; project_id: string | null }>(
+    `select contact_id, project_id from follow_ups where id = $1`,
+    [id],
+  );
   await sql(`update follow_ups set status = 'done' where id = $1`, [id]);
   revalidatePath("/");
   revalidatePath("/crm");
   revalidatePath("/projects");
+  const followUp = rows[0];
+  if (followUp?.contact_id) revalidatePath(`/crm/${followUp.contact_id}`);
+  if (followUp?.project_id) revalidatePath(`/projects/${followUp.project_id}`);
 }
 
 export async function convertContactToProject(formData: FormData) {
