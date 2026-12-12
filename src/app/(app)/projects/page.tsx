@@ -34,19 +34,19 @@ async function ProjectsContent() {
         <h2 className="h-display" style={{ margin: "0 0 1rem", fontSize: "1.3rem" }}>
           New project
         </h2>
-        <form action={createProject} className="stack">
+        <form action={createProject} className="stack" autoComplete="off">
           <div className="form-grid">
             <div className="field">
               <label htmlFor="name">Project name</label>
-              <input id="name" name="name" required placeholder="Patio rebuild" />
+              <input id="name" name="name" required placeholder="Patio rebuild" autoComplete="off" />
             </div>
             <div className="field">
               <label htmlFor="address">Address</label>
-              <input id="address" name="address" placeholder="Site address" />
+              <input id="address" name="address" placeholder="Site address" autoComplete="off" />
             </div>
             <div className="field">
               <label htmlFor="contact_id">Client / lead</label>
-              <select id="contact_id" name="contact_id" defaultValue="">
+              <select id="contact_id" name="contact_id" defaultValue="" autoComplete="off">
                 <option value="">Unassigned</option>
                 {contacts.map((contact) => (
                   <option key={contact.id} value={contact.id}>
@@ -58,7 +58,7 @@ async function ProjectsContent() {
             </div>
             <div className="field">
               <label htmlFor="template_id">Stage template</label>
-              <select id="template_id" name="template_id" required defaultValue="">
+              <select id="template_id" name="template_id" required defaultValue="" autoComplete="off">
                 <option value="" disabled>
                   Select template
                 </option>
@@ -72,7 +72,7 @@ async function ProjectsContent() {
           </div>
           <div className="field">
             <label htmlFor="notes">Notes</label>
-            <textarea id="notes" name="notes" placeholder="Scope summary" />
+            <textarea id="notes" name="notes" placeholder="Scope summary" autoComplete="off" />
           </div>
           <div>
             <button className="btn" type="submit">

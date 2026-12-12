@@ -188,7 +188,7 @@ async function Overview() {
                       {item.due_at ? <span>due {formatDate(item.due_at)}</span> : null}
                     </p>
                   </div>
-                  <form action={completeFollowUp}>
+                  <form action={completeFollowUp} autoComplete="off">
                     <input type="hidden" name="id" value={item.id} />
                     <ConfirmSubmitButton
                       className="btn btn-secondary"

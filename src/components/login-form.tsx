@@ -9,12 +9,12 @@ export function LoginForm() {
   const [state, action, pending] = useActionState(loginAction, initial);
 
   return (
-    <form action={action} className="stack" style={{ gap: "0.85rem" }}>
+    <form action={action} className="stack" style={{ gap: "0.85rem" }} autoComplete="off">
       <label className="stack" style={{ gap: "0.35rem" }}>
         <span className="eyebrow">Username</span>
         <input
           name="username"
-          autoComplete="username"
+          autoComplete="off"
           required
           placeholder="liveuser or sandboxuser"
         />
@@ -24,7 +24,7 @@ export function LoginForm() {
         <input
           name="password"
           type="password"
-          autoComplete="current-password"
+          autoComplete="new-password"
           required
           placeholder="••••••••"
         />

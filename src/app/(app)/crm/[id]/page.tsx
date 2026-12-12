@@ -65,28 +65,28 @@ async function ContactDetail({ id }: { id: string }) {
           <h2 className="h-display" style={{ margin: "0 0 1rem", fontSize: "1.25rem" }}>
             Record
           </h2>
-          <form action={updateContact} className="stack">
+          <form action={updateContact} className="stack" autoComplete="off">
             <input type="hidden" name="id" value={contact.id} />
             <div className="form-grid">
               <div className="field">
                 <label htmlFor="name">Name</label>
-                <input id="name" name="name" defaultValue={contact.name} required />
+                <input id="name" name="name" defaultValue={contact.name} required autoComplete="off" />
               </div>
               <div className="field">
                 <label htmlFor="company">Company</label>
-                <input id="company" name="company" defaultValue={contact.company} />
+                <input id="company" name="company" defaultValue={contact.company} autoComplete="off" />
               </div>
               <div className="field">
                 <label htmlFor="email">Email</label>
-                <input id="email" name="email" type="email" defaultValue={contact.email} />
+                <input id="email" name="email" type="email" defaultValue={contact.email} autoComplete="off" />
               </div>
               <div className="field">
                 <label htmlFor="phone">Phone</label>
-                <input id="phone" name="phone" defaultValue={contact.phone} />
+                <input id="phone" name="phone" defaultValue={contact.phone} autoComplete="off" />
               </div>
               <div className="field">
                 <label htmlFor="status">Status</label>
-                <select id="status" name="status" defaultValue={contact.status}>
+                <select id="status" name="status" defaultValue={contact.status} autoComplete="off">
                   <option value="prospect">Prospect</option>
                   <option value="client">Client</option>
                   <option value="inactive">Inactive</option>
@@ -98,6 +98,7 @@ async function ContactDetail({ id }: { id: string }) {
                   id="pipeline_stage"
                   name="pipeline_stage"
                   defaultValue={contact.pipeline_stage}
+                  autoComplete="off"
                 >
                   {PIPELINE_STAGES.map((stage) => (
                     <option key={stage.id} value={stage.id}>
@@ -112,6 +113,7 @@ async function ContactDetail({ id }: { id: string }) {
                   id="campaign_id"
                   name="campaign_id"
                   defaultValue={contact.campaign_id ?? ""}
+                  autoComplete="off"
                 >
                   <option value="">None</option>
                   {campaigns.map((campaign) => (
@@ -124,7 +126,7 @@ async function ContactDetail({ id }: { id: string }) {
             </div>
             <div className="field">
               <label htmlFor="notes">Notes</label>
-              <textarea id="notes" name="notes" defaultValue={contact.notes} />
+              <textarea id="notes" name="notes" defaultValue={contact.notes} autoComplete="off" />
             </div>
             <div>
               <button className="btn" type="submit">
@@ -139,7 +141,7 @@ async function ContactDetail({ id }: { id: string }) {
             <h2 className="h-display" style={{ margin: "0 0 1rem", fontSize: "1.25rem" }}>
               Convert to project
             </h2>
-            <form action={convertContactToProject} className="stack">
+            <form action={convertContactToProject} className="stack" autoComplete="off">
               <input type="hidden" name="contact_id" value={contact.id} />
               <div className="field">
                 <label htmlFor="project_name">Project name</label>
@@ -147,15 +149,16 @@ async function ContactDetail({ id }: { id: string }) {
                   id="project_name"
                   name="name"
                   defaultValue={`${contact.company || contact.name} job`}
+                  autoComplete="off"
                 />
               </div>
               <div className="field">
                 <label htmlFor="address">Job address</label>
-                <input id="address" name="address" placeholder="123 Oak Lane" />
+                <input id="address" name="address" placeholder="123 Oak Lane" autoComplete="off" />
               </div>
               <div className="field">
                 <label htmlFor="template_id">Lifecycle template</label>
-                <select id="template_id" name="template_id" required defaultValue="">
+                <select id="template_id" name="template_id" required defaultValue="" autoComplete="off">
                   <option value="" disabled>
                     Select template
                   </option>
@@ -176,15 +179,15 @@ async function ContactDetail({ id }: { id: string }) {
             <h2 className="h-display" style={{ margin: "0 0 1rem", fontSize: "1.25rem" }}>
               Follow-ups
             </h2>
-            <form action={createFollowUp} className="stack" style={{ marginBottom: "1rem" }}>
+            <form action={createFollowUp} className="stack" style={{ marginBottom: "1rem" }} autoComplete="off">
               <input type="hidden" name="contact_id" value={contact.id} />
               <div className="field">
                 <label htmlFor="title">Next action</label>
-                <input id="title" name="title" placeholder="Call about estimate" required />
+                <input id="title" name="title" placeholder="Call about estimate" required autoComplete="off" />
               </div>
               <div className="field">
                 <label htmlFor="due_at">Due</label>
-                <input id="due_at" name="due_at" type="date" />
+                <input id="due_at" name="due_at" type="date" autoComplete="off" />
               </div>
               <button className="btn btn-secondary" type="submit">
                 Add follow-up
@@ -218,12 +221,12 @@ async function ContactDetail({ id }: { id: string }) {
         <h2 className="h-display" style={{ margin: "0 0 1rem", fontSize: "1.25rem" }}>
           Interaction history
         </h2>
-        <form action={createInteraction} className="stack" style={{ marginBottom: "1.25rem" }}>
+        <form action={createInteraction} className="stack" style={{ marginBottom: "1.25rem" }} autoComplete="off">
           <input type="hidden" name="contact_id" value={contact.id} />
           <div className="form-grid">
             <div className="field">
               <label htmlFor="interaction_type">Type</label>
-              <select id="interaction_type" name="type" defaultValue="call" required>
+              <select id="interaction_type" name="type" defaultValue="call" required autoComplete="off">
                 {INTERACTION_TYPES.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.label}
@@ -239,6 +242,7 @@ async function ContactDetail({ id }: { id: string }) {
                 type="datetime-local"
                 defaultValue={defaultOccurredAt}
                 required
+                autoComplete="off"
               />
             </div>
             <div className="field" style={{ gridColumn: "1 / -1" }}>
@@ -248,6 +252,7 @@ async function ContactDetail({ id }: { id: string }) {
                 name="summary"
                 placeholder="What was discussed or decided"
                 required
+                autoComplete="off"
               />
             </div>
           </div>

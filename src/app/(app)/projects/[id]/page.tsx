@@ -76,7 +76,7 @@ async function ProjectDetail({ id }: { id: string }) {
                   </div>
                   <div>
                     {stage.status === "active" ? (
-                      <form action={advanceProjectStage}>
+                      <form action={advanceProjectStage} autoComplete="off">
                         <input type="hidden" name="project_id" value={project.id} />
                         <input type="hidden" name="stage_id" value={stage.id} />
                         <button className="btn" type="submit">
@@ -114,11 +114,12 @@ async function ProjectDetail({ id }: { id: string }) {
             <p className="muted" style={{ margin: "0 0 1rem" }}>
               {project.notes || "No notes"}
             </p>
-            <form action={updateProjectStatus} className="row wrap">
+            <form action={updateProjectStatus} className="row wrap" autoComplete="off">
               <input type="hidden" name="id" value={project.id} />
               <select
                 name="status"
                 defaultValue={project.status}
+                autoComplete="off"
                 style={{
                   borderRadius: 12,
                   border: "1px solid var(--line)",
@@ -140,15 +141,15 @@ async function ProjectDetail({ id }: { id: string }) {
             <h2 className="h-display" style={{ margin: "0 0 1rem", fontSize: "1.2rem" }}>
               Project follow-ups
             </h2>
-            <form action={createFollowUp} className="stack" style={{ marginBottom: "1rem" }}>
+            <form action={createFollowUp} className="stack" style={{ marginBottom: "1rem" }} autoComplete="off">
               <input type="hidden" name="project_id" value={project.id} />
               <div className="field">
                 <label htmlFor="title">Action</label>
-                <input id="title" name="title" required placeholder="Confirm material delivery" />
+                <input id="title" name="title" required placeholder="Confirm material delivery" autoComplete="off" />
               </div>
               <div className="field">
                 <label htmlFor="due_at">Due</label>
-                <input id="due_at" name="due_at" type="date" />
+                <input id="due_at" name="due_at" type="date" autoComplete="off" />
               </div>
               <button className="btn" type="submit">
                 Add follow-up
@@ -190,7 +191,7 @@ async function ProjectDetail({ id }: { id: string }) {
                         </p>
                       </div>
                       {isOpen ? (
-                        <form action={completeFollowUp}>
+                        <form action={completeFollowUp} autoComplete="off">
                           <input type="hidden" name="id" value={item.id} />
                           <ConfirmSubmitButton
                             className="btn btn-secondary"

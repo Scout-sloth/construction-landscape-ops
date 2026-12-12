@@ -34,27 +34,27 @@ async function CrmContent() {
         <h2 className="h-display" style={{ margin: "0 0 1rem", fontSize: "1.3rem" }}>
           Add lead
         </h2>
-        <form action={createContact} className="stack">
+        <form action={createContact} className="stack" autoComplete="off">
           <div className="form-grid">
             <div className="field">
               <label htmlFor="name">Name</label>
-              <input id="name" name="name" required placeholder="Alex Rivera" />
+              <input id="name" name="name" required placeholder="Alex Rivera" autoComplete="off" />
             </div>
             <div className="field">
               <label htmlFor="company">Company / site</label>
-              <input id="company" name="company" placeholder="Rivera Residence" />
+              <input id="company" name="company" placeholder="Rivera Residence" autoComplete="off" />
             </div>
             <div className="field">
               <label htmlFor="email">Email</label>
-              <input id="email" name="email" type="email" placeholder="alex@example.com" />
+              <input id="email" name="email" type="email" placeholder="alex@example.com" autoComplete="off" />
             </div>
             <div className="field">
               <label htmlFor="phone">Phone</label>
-              <input id="phone" name="phone" placeholder="(555) 010-2200" />
+              <input id="phone" name="phone" placeholder="(555) 010-2200" autoComplete="off" />
             </div>
             <div className="field">
               <label htmlFor="pipeline_stage">Pipeline stage</label>
-              <select id="pipeline_stage" name="pipeline_stage" defaultValue="new">
+              <select id="pipeline_stage" name="pipeline_stage" defaultValue="new" autoComplete="off">
                 {PIPELINE_STAGES.map((stage) => (
                   <option key={stage.id} value={stage.id}>
                     {stage.label}
@@ -64,7 +64,7 @@ async function CrmContent() {
             </div>
             <div className="field">
               <label htmlFor="campaign_id">Source campaign</label>
-              <select id="campaign_id" name="campaign_id" defaultValue="">
+              <select id="campaign_id" name="campaign_id" defaultValue="" autoComplete="off">
                 <option value="">None</option>
                 {campaigns.map((campaign) => (
                   <option key={campaign.id} value={campaign.id}>
@@ -76,7 +76,7 @@ async function CrmContent() {
           </div>
           <div className="field">
             <label htmlFor="notes">Notes</label>
-            <textarea id="notes" name="notes" placeholder="Scope, budget hints, referral notes" />
+            <textarea id="notes" name="notes" placeholder="Scope, budget hints, referral notes" autoComplete="off" />
           </div>
           <div>
             <button className="btn" type="submit">
@@ -111,11 +111,12 @@ async function CrmContent() {
                     {contact.company || contact.email || "No company"}
                     {contact.campaign_name ? ` · ${contact.campaign_name}` : ""}
                   </p>
-                  <form action={updateContactStage} className="row wrap">
+                  <form action={updateContactStage} className="row wrap" autoComplete="off">
                     <input type="hidden" name="id" value={contact.id} />
                     <select
                       name="pipeline_stage"
                       defaultValue={contact.pipeline_stage}
+                      autoComplete="off"
                       style={{
                         borderRadius: 999,
                         border: "1px solid var(--line)",

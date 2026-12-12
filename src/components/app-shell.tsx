@@ -99,7 +99,7 @@ export function AppShell({
             >
               @{viewer.username} · {roleLabel}
             </p>
-            <form action={logoutAction} style={{ marginTop: "0.75rem" }}>
+            <form action={logoutAction} style={{ marginTop: "0.75rem" }} autoComplete="off">
               <button
                 type="submit"
                 className="btn env-btn"

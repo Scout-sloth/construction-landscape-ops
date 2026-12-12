@@ -55,16 +55,16 @@ async function CampaignDetail({ id }: { id: string }) {
           <h2 className="h-display" style={{ margin: "0 0 1rem", fontSize: "1.25rem" }}>
             Campaign settings
           </h2>
-          <form action={updateCampaign} className="stack">
+          <form action={updateCampaign} className="stack" autoComplete="off">
             <input type="hidden" name="id" value={campaign.id} />
             <div className="form-grid">
               <div className="field">
                 <label htmlFor="name">Name</label>
-                <input id="name" name="name" defaultValue={campaign.name} required />
+                <input id="name" name="name" defaultValue={campaign.name} required autoComplete="off" />
               </div>
               <div className="field">
                 <label htmlFor="channel">Channel</label>
-                <select id="channel" name="channel" defaultValue={campaign.channel}>
+                <select id="channel" name="channel" defaultValue={campaign.channel} autoComplete="off">
                   {Object.entries(CHANNEL_LABELS).map(([value, label]) => (
                     <option key={value} value={value}>
                       {label}
@@ -81,11 +81,12 @@ async function CampaignDetail({ id }: { id: string }) {
                   min="0"
                   step="0.01"
                   defaultValue={Number(campaign.budget)}
+                  autoComplete="off"
                 />
               </div>
               <div className="field">
                 <label htmlFor="status">Status</label>
-                <select id="status" name="status" defaultValue={campaign.status}>
+                <select id="status" name="status" defaultValue={campaign.status} autoComplete="off">
                   <option value="draft">Draft</option>
                   <option value="active">Active</option>
                   <option value="paused">Paused</option>
@@ -99,6 +100,7 @@ async function CampaignDetail({ id }: { id: string }) {
                   name="start_date"
                   type="date"
                   defaultValue={campaign.start_date ?? ""}
+                  autoComplete="off"
                 />
               </div>
               <div className="field">
@@ -108,12 +110,13 @@ async function CampaignDetail({ id }: { id: string }) {
                   name="end_date"
                   type="date"
                   defaultValue={campaign.end_date ?? ""}
+                  autoComplete="off"
                 />
               </div>
             </div>
             <div className="field">
               <label htmlFor="notes">Notes</label>
-              <textarea id="notes" name="notes" defaultValue={campaign.notes} />
+              <textarea id="notes" name="notes" defaultValue={campaign.notes} autoComplete="off" />
             </div>
             <div>
               <button className="btn" type="submit">
@@ -131,11 +134,11 @@ async function CampaignDetail({ id }: { id: string }) {
             {unattached.length === 0 ? (
               <p className="muted">All contacts are already linked here, or none exist yet.</p>
             ) : (
-              <form action={attachLeadToCampaign} className="stack">
+              <form action={attachLeadToCampaign} className="stack" autoComplete="off">
                 <input type="hidden" name="campaign_id" value={campaign.id} />
                 <div className="field">
                   <label htmlFor="contact_id">Contact</label>
-                  <select id="contact_id" name="contact_id" required defaultValue="">
+                  <select id="contact_id" name="contact_id" required defaultValue="" autoComplete="off">
                     <option value="" disabled>
                       Select contact
                     </option>
