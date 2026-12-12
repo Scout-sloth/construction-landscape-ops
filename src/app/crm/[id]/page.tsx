@@ -186,16 +186,20 @@ async function ContactDetail({ id }: { id: string }) {
               <p className="muted">No follow-ups yet.</p>
             ) : (
               <ul style={{ margin: 0, paddingLeft: "1.1rem" }}>
-                {followUps.map((item) => (
-                  <li key={item.id} style={{ marginBottom: "0.45rem" }}>
-                    <strong>{item.title}</strong>
-                    <span className="muted">
-                      {" "}
-                      · {item.status}
-                      {item.due_at ? ` · due ${formatDate(item.due_at)}` : ""}
-                    </span>
-                  </li>
-                ))}
+                {followUps.map((item) => {
+                  const isOpen = item.status === "open";
+                  return (
+                    <li key={item.id} style={{ marginBottom: "0.55rem" }}>
+                      <strong>{item.title}</strong>{" "}
+                      <span className={isOpen ? "badge" : "badge badge-muted"}>
+                        {isOpen ? "open" : "done"}
+                      </span>
+                      {item.due_at ? (
+                        <span className="muted"> · due {formatDate(item.due_at)}</span>
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>

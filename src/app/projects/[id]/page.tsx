@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { completeFollowUp, createFollowUp } from "@/actions/contacts";
 import { advanceProjectStage, updateProjectStatus } from "@/actions/projects";
+import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { PageHeader } from "@/components/page-header";
 import { formatDate } from "@/lib/format";
 import {
@@ -157,34 +158,54 @@ async function ProjectDetail({ id }: { id: string }) {
               <p className="muted">No follow-ups yet.</p>
             ) : (
               <div className="stack">
-                {followUps.map((item) => (
-                  <div
-                    key={item.id}
-                    className="row space-between wrap"
-                    style={{
-                      padding: "0.65rem 0",
-                      borderBottom: "1px solid var(--line)",
-                    }}
-                  >
-                    <div>
-                      <p style={{ margin: 0, fontWeight: 600 }}>{item.title}</p>
-                      <p className="muted" style={{ margin: "0.2rem 0 0", fontSize: "0.9rem" }}>
-                        {item.status}
-                        {item.due_at ? ` · due ${formatDate(item.due_at)}` : ""}
-                      </p>
+                {followUps.map((item) => {
+                  const isOpen = item.status === "open";
+                  return (
+                    <div
+                      key={item.id}
+                      className="row space-between wrap"
+                      style={{
+                        padding: "0.65rem 0",
+                        borderBottom: "1px solid var(--line)",
+                        opacity: isOpen ? 1 : 0.72,
+                      }}
+                    >
+                      <div>
+                        <p style={{ margin: 0, fontWeight: 600 }}>{item.title}</p>
+                        <p
+                          className="muted"
+                          style={{
+                            margin: "0.35rem 0 0",
+                            fontSize: "0.9rem",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "0.45rem",
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <span className={isOpen ? "badge" : "badge badge-muted"}>
+                            {isOpen ? "open" : "done"}
+                          </span>
+                          {item.due_at ? <span>due {formatDate(item.due_at)}</span> : null}
+                        </p>
+                      </div>
+                      {isOpen ? (
+                        <form action={completeFollowUp}>
+                          <input type="hidden" name="id" value={item.id} />
+                          <ConfirmSubmitButton
+                            className="btn btn-secondary"
+                            label="Mark done"
+                            confirmMessage={`Mark “${item.title}” as done?`}
+                          />
+                        </form>
+                      ) : (
+                        <span className="muted" style={{ fontSize: "0.85rem" }}>
+                          Completed
+                        </span>
+                      )}
                     </div>
-                    {item.status === "open" ? (
-                      <form action={completeFollowUp}>
-                        <input type="hidden" name="id" value={item.id} />
-                        <button className="btn btn-ghost" type="submit">
-                          Done
-                        </button>
-                      </form>
-                    ) : (
-                      <span className="badge badge-muted">done</span>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

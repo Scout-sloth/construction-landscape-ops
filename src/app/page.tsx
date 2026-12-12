@@ -2,6 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { completeFollowUp } from "@/actions/contacts";
+import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { PageHeader } from "@/components/page-header";
 import { formatDate } from "@/lib/format";
 import { getDashboardStats } from "@/lib/queries/dashboard";
@@ -171,16 +172,29 @@ async function Overview() {
                 >
                   <div>
                     <p style={{ margin: 0, fontWeight: 600 }}>{item.title}</p>
-                    <p className="muted" style={{ margin: "0.2rem 0 0", fontSize: "0.9rem" }}>
-                      {item.contact_name || item.project_name || "Linked record"}
-                      {item.due_at ? ` · due ${formatDate(item.due_at)}` : ""}
+                    <p
+                      className="muted"
+                      style={{
+                        margin: "0.35rem 0 0",
+                        fontSize: "0.9rem",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.45rem",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <span className="badge">open</span>
+                      <span>{item.contact_name || item.project_name || "Linked record"}</span>
+                      {item.due_at ? <span>due {formatDate(item.due_at)}</span> : null}
                     </p>
                   </div>
                   <form action={completeFollowUp}>
                     <input type="hidden" name="id" value={item.id} />
-                    <button className="btn btn-ghost" type="submit">
-                      Done
-                    </button>
+                    <ConfirmSubmitButton
+                      className="btn btn-secondary"
+                      label="Mark done"
+                      confirmMessage={`Mark “${item.title}” as done?`}
+                    />
                   </form>
                 </div>
               ))}

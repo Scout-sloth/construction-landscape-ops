@@ -93,8 +93,8 @@ export async function createFollowUp(formData: FormData) {
   const contactId = str(formData, "contact_id") || null;
   const projectId = str(formData, "project_id") || null;
   await sql(
-    `insert into follow_ups (id, contact_id, project_id, title, due_at, created_by)
-     values ($1,$2,$3,$4,$5,$6)`,
+    `insert into follow_ups (id, contact_id, project_id, title, due_at, status, created_by)
+     values ($1,$2,$3,$4,$5,'open',$6)`,
     [
       newId(),
       contactId,
@@ -122,7 +122,10 @@ export async function completeFollowUp(formData: FormData) {
     `select contact_id, project_id from follow_ups where id = $1`,
     [id],
   );
-  await sql(`update follow_ups set status = 'done' where id = $1`, [id]);
+  await sql(
+    `update follow_ups set status = 'done' where id = $1 and status = 'open'`,
+    [id],
+  );
   revalidatePath("/");
   revalidatePath("/crm");
   revalidatePath("/projects");

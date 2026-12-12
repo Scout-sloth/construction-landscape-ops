@@ -54,7 +54,8 @@ export async function listFollowUpsForProject(projectId: string) {
   return sql<FollowUp>(
     `select * from follow_ups
      where project_id = $1
-     order by status asc, due_at nulls last, created_at desc`,
+     order by case when status = 'open' then 0 else 1 end,
+              due_at nulls last, created_at desc`,
     [projectId],
   );
 }
