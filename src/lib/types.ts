@@ -1,3 +1,5 @@
+export type AppEnvironment = "live" | "sandbox";
+
 export type ContactStatus = "prospect" | "client" | "inactive";
 export type PipelineStage =
   | "new"
@@ -32,6 +34,7 @@ export type Contact = {
   campaign_id: string | null;
   campaign_name?: string | null;
   notes: string;
+  environment: AppEnvironment;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -46,6 +49,7 @@ export type Campaign = {
   end_date: string | null;
   status: CampaignStatus;
   notes: string;
+  environment: AppEnvironment;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -78,6 +82,7 @@ export type Project = {
   status: ProjectStatus;
   address: string;
   notes: string;
+  environment: AppEnvironment;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -103,6 +108,7 @@ export type FollowUp = {
   title: string;
   due_at: string | null;
   status: FollowUpStatus;
+  environment: AppEnvironment;
   created_by: string;
   created_at: string;
 };

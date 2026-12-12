@@ -15,6 +15,14 @@ Admin workspace for construction and landscaping operations: CRM pipeline, reusa
 - **Campaigns** — campaign records linked to inbound leads
 - **Integrations** — email, SMS, SharePoint stubs (coming later)
 
+## Live vs Sandbox
+
+Transactional data (contacts, projects, campaigns, follow-ups, interactions) is scoped by an `environment` column: `live` or `sandbox`. Workflow templates and integration stubs are shared.
+
+- Switch from the sidebar **Live / Sandbox** controls (cookie `plotline_env`).
+- Existing rows migrate as `live`.
+- Local PGlite file: `.pglite/` (same DB; rows filtered by environment). With `DATABASE_URL`, the same Postgres database stores both environments as tagged rows.
+
 ## Local development
 
 ```bash

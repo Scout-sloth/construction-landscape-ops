@@ -311,6 +311,33 @@ h2,
   color: var(--stone);
 }
 
+.badge-live {
+  background: rgba(127, 168, 138, 0.22);
+  color: #dce8e0;
+}
+
+.sidebar .badge-live {
+  background: rgba(127, 168, 138, 0.28);
+  color: #eef6f1;
+}
+
+.sidebar .badge-warn {
+  background: rgba(196, 123, 45, 0.28);
+  color: #ffe7c2;
+}
+
+.env-btn {
+  padding: 0.4rem 0.75rem;
+  font-size: 0.82rem;
+  border-radius: 999px;
+  color: white;
+}
+
+.env-btn:disabled {
+  transform: none;
+  box-shadow: none;
+}
+
 .pipeline {
   display: grid;
   grid-template-columns: repeat(6, minmax(160px, 1fr));

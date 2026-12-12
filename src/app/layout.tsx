@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { getViewer } from "@/lib/auth";
+import { getActiveEnvironment } from "@/lib/environment";
 import "./globals.css";
 
 const fraunces = Fraunces({
@@ -46,8 +47,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
 
 async function DynamicShell({ children }: { children: ReactNode }) {
   await connection();
-  const viewer = await getViewer();
-  return <AppShell viewer={viewer}>{children}</AppShell>;
+  const [viewer, environment] = await Promise.all([
+    getViewer(),
+    getActiveEnvironment(),
+  ]);
+  return (
+    <AppShell viewer={viewer} environment={environment}>
+      {children}
+    </AppShell>
+  );
 }
 
 function ShellFallback() {

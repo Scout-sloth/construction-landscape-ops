@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
 import { newId, sql } from "@/lib/db";
+import { getActiveEnvironment } from "@/lib/environment";
 import type { ProjectStatus } from "@/lib/types";
 
 function str(formData: FormData, key: string): string {
@@ -12,14 +13,23 @@ function str(formData: FormData, key: string): string {
 
 export async function createProject(formData: FormData) {
   const viewer = await requireViewer();
+  const environment = await getActiveEnvironment();
   const projectId = newId();
   const templateId = str(formData, "template_id") || null;
   const contactId = str(formData, "contact_id") || null;
 
+  if (contactId) {
+    const contact = await sql<{ id: string }>(
+      `select id from contacts where id = $1 and environment = $2`,
+      [contactId, environment],
+    );
+    if (!contact[0]) throw new Error("Contact not found in this environment");
+  }
+
   await sql(
     `insert into projects
-      (id, name, contact_id, template_id, address, notes, created_by)
-     values ($1,$2,$3,$4,$5,$6,$7)`,
+      (id, name, contact_id, template_id, address, notes, environment, created_by)
+     values ($1,$2,$3,$4,$5,$6,$7,$8)`,
     [
       projectId,
       str(formData, "name") || "Untitled project",
@@ -27,6 +37,7 @@ export async function createProject(formData: FormData) {
       templateId,
       str(formData, "address"),
       str(formData, "notes"),
+      environment,
       viewer.sub,
     ],
   );
@@ -61,8 +72,15 @@ export async function createProject(formData: FormData) {
 
 export async function advanceProjectStage(formData: FormData) {
   await requireViewer();
+  const environment = await getActiveEnvironment();
   const projectId = str(formData, "project_id");
   const stageId = str(formData, "stage_id");
+
+  const project = await sql<{ id: string }>(
+    `select id from projects where id = $1 and environment = $2`,
+    [projectId, environment],
+  );
+  if (!project[0]) throw new Error("Project not found in this environment");
 
   await sql(
     `update project_stages
@@ -86,12 +104,17 @@ export async function advanceProjectStage(formData: FormData) {
     );
   } else {
     await sql(
-      `update projects set status = 'completed', updated_at = now() where id = $1`,
-      [projectId],
+      `update projects
+       set status = 'completed', updated_at = now()
+       where id = $1 and environment = $2`,
+      [projectId, environment],
     );
   }
 
-  await sql(`update projects set updated_at = now() where id = $1`, [projectId]);
+  await sql(
+    `update projects set updated_at = now() where id = $1 and environment = $2`,
+    [projectId, environment],
+  );
   revalidatePath("/");
   revalidatePath("/projects");
   revalidatePath(`/projects/${projectId}`);
@@ -99,11 +122,14 @@ export async function advanceProjectStage(formData: FormData) {
 
 export async function updateProjectStatus(formData: FormData) {
   await requireViewer();
+  const environment = await getActiveEnvironment();
   const id = str(formData, "id");
   const status = str(formData, "status") as ProjectStatus;
   await sql(
-    `update projects set status = $2, updated_at = now() where id = $1`,
-    [id, status],
+    `update projects
+     set status = $2, updated_at = now()
+     where id = $1 and environment = $3`,
+    [id, status, environment],
   );
   revalidatePath("/");
   revalidatePath("/projects");
