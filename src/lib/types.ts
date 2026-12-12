@@ -18,6 +18,7 @@ export type ProjectStatus = "active" | "on_hold" | "completed";
 export type StageStatus = "pending" | "active" | "done";
 export type Trade = "construction" | "landscaping";
 export type FollowUpStatus = "open" | "done";
+export type InteractionType = "call" | "email" | "note" | "meeting";
 export type IntegrationKey = "email" | "sms" | "sharepoint";
 
 export type Contact = {
@@ -106,6 +107,16 @@ export type FollowUp = {
   created_at: string;
 };
 
+export type ContactInteraction = {
+  id: string;
+  contact_id: string;
+  type: InteractionType;
+  occurred_at: string;
+  summary: string;
+  created_by: string;
+  created_at: string;
+};
+
 export type Integration = {
   id: string;
   key: IntegrationKey;
@@ -132,3 +143,10 @@ export const CHANNEL_LABELS: Record<CampaignChannel, string> = {
   direct_mail: "Direct mail",
   other: "Other",
 };
+
+export const INTERACTION_TYPES: { id: InteractionType; label: string }[] = [
+  { id: "call", label: "Call" },
+  { id: "email", label: "Email" },
+  { id: "note", label: "Note" },
+  { id: "meeting", label: "Meeting" },
+];

@@ -5,14 +5,19 @@ import { Suspense } from "react";
 import {
   convertContactToProject,
   createFollowUp,
+  createInteraction,
   updateContact,
 } from "@/actions/contacts";
 import { PageHeader } from "@/components/page-header";
 import { listCampaigns } from "@/lib/queries/campaigns";
-import { getContact, listFollowUpsForContact } from "@/lib/queries/contacts";
+import {
+  getContact,
+  listFollowUpsForContact,
+  listInteractionsForContact,
+} from "@/lib/queries/contacts";
 import { listTemplates } from "@/lib/queries/projects";
-import { formatDate } from "@/lib/format";
-import { PIPELINE_STAGES } from "@/lib/types";
+import { formatDate, formatDateTime, localDateTimeInputValue } from "@/lib/format";
+import { INTERACTION_TYPES, PIPELINE_STAGES } from "@/lib/types";
 
 export default async function ContactPage({
   params,
@@ -29,13 +34,16 @@ export default async function ContactPage({
 
 async function ContactDetail({ id }: { id: string }) {
   await connection();
-  const [contact, followUps, campaigns, templates] = await Promise.all([
-    getContact(id),
-    listFollowUpsForContact(id),
-    listCampaigns(),
-    listTemplates(),
-  ]);
+  const [contact, followUps, interactions, campaigns, templates] =
+    await Promise.all([
+      getContact(id),
+      listFollowUpsForContact(id),
+      listInteractionsForContact(id),
+      listCampaigns(),
+      listTemplates(),
+    ]);
   if (!contact) notFound();
+  const defaultOccurredAt = localDateTimeInputValue();
 
   return (
     <div className="stack">
@@ -204,6 +212,67 @@ async function ContactDetail({ id }: { id: string }) {
             )}
           </div>
         </div>
+      </section>
+
+      <section className="panel animate-rise stagger-3" style={{ padding: "1.25rem" }}>
+        <h2 className="h-display" style={{ margin: "0 0 1rem", fontSize: "1.25rem" }}>
+          Interaction history
+        </h2>
+        <form action={createInteraction} className="stack" style={{ marginBottom: "1.25rem" }}>
+          <input type="hidden" name="contact_id" value={contact.id} />
+          <div className="form-grid">
+            <div className="field">
+              <label htmlFor="interaction_type">Type</label>
+              <select id="interaction_type" name="type" defaultValue="call" required>
+                {INTERACTION_TYPES.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="occurred_at">When</label>
+              <input
+                id="occurred_at"
+                name="occurred_at"
+                type="datetime-local"
+                defaultValue={defaultOccurredAt}
+                required
+              />
+            </div>
+            <div className="field" style={{ gridColumn: "1 / -1" }}>
+              <label htmlFor="summary">Summary</label>
+              <textarea
+                id="summary"
+                name="summary"
+                placeholder="What was discussed or decided"
+                required
+              />
+            </div>
+          </div>
+          <div>
+            <button className="btn btn-secondary" type="submit">
+              Log interaction
+            </button>
+          </div>
+        </form>
+        {interactions.length === 0 ? (
+          <p className="muted">No interactions logged yet.</p>
+        ) : (
+          <ul style={{ margin: 0, paddingLeft: "1.1rem" }}>
+            {interactions.map((item) => (
+              <li key={item.id} style={{ marginBottom: "0.75rem" }}>
+                <strong>
+                  {INTERACTION_TYPES.find((entry) => entry.id === item.type)?.label ??
+                    item.type}
+                </strong>{" "}
+                <span className="badge badge-muted">{formatDateTime(item.occurred_at)}</span>
+                <p style={{ margin: "0.3rem 0 0" }}>{item.summary}</p>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </div>
   );

@@ -1,6 +1,6 @@
 import { sql } from "../db";
 import { ensureSeedData } from "../seed";
-import type { Contact, FollowUp, PipelineStage } from "../types";
+import type { Contact, ContactInteraction, FollowUp, PipelineStage } from "../types";
 
 export async function listContacts() {
   await ensureSeedData();
@@ -46,6 +46,15 @@ export async function listFollowUpsForContact(contactId: string) {
      where contact_id = $1
      order by case when status = 'open' then 0 else 1 end,
               due_at nulls last, created_at desc`,
+    [contactId],
+  );
+}
+
+export async function listInteractionsForContact(contactId: string) {
+  return sql<ContactInteraction>(
+    `select * from contact_interactions
+     where contact_id = $1
+     order by occurred_at desc, created_at desc`,
     [contactId],
   );
 }

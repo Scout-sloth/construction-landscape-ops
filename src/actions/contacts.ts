@@ -4,7 +4,15 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
 import { newId, sql } from "@/lib/db";
-import type { ContactStatus, PipelineStage } from "@/lib/types";
+import { parsePacificDateTime } from "@/lib/format";
+import type { ContactStatus, InteractionType, PipelineStage } from "@/lib/types";
+
+const INTERACTION_TYPE_SET = new Set<InteractionType>([
+  "call",
+  "email",
+  "note",
+  "meeting",
+]);
 
 function str(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
@@ -86,6 +94,33 @@ export async function updateContact(formData: FormData) {
   revalidatePath("/");
   revalidatePath("/crm");
   revalidatePath(`/crm/${id}`);
+}
+
+export async function createInteraction(formData: FormData) {
+  const viewer = await requireViewer();
+  const contactId = str(formData, "contact_id");
+  if (!contactId) throw new Error("Contact is required");
+
+  const typeRaw = str(formData, "type") as InteractionType;
+  const type = INTERACTION_TYPE_SET.has(typeRaw) ? typeRaw : "note";
+  const occurredRaw = str(formData, "occurred_at");
+  const occurredAt = occurredRaw ? parsePacificDateTime(occurredRaw) : new Date();
+
+  await sql(
+    `insert into contact_interactions
+      (id, contact_id, type, occurred_at, summary, created_by)
+     values ($1,$2,$3,$4,$5,$6)`,
+    [
+      newId(),
+      contactId,
+      type,
+      occurredAt.toISOString(),
+      str(formData, "summary") || "Logged interaction",
+      viewer.sub,
+    ],
+  );
+  revalidatePath("/crm");
+  revalidatePath(`/crm/${contactId}`);
 }
 
 export async function createFollowUp(formData: FormData) {
