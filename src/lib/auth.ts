@@ -27,14 +27,14 @@ export { SESSION_COOKIE } from "./session";
 export const DEMO_CREDENTIALS = [
   {
     username: "liveuser",
-    password: "owner123",
+    password: "live123",
     role: "owner" as const,
     displayName: "Owner",
     environment: "live" as const,
   },
   {
     username: "sandboxuser",
-    password: "dev123",
+    password: "sandbox123",
     role: "dev" as const,
     displayName: "Dev",
     environment: "sandbox" as const,
@@ -84,11 +84,19 @@ export async function ensureSeedUsers(): Promise<void> {
   }
 
   for (const cred of DEMO_CREDENTIALS) {
-    const existing = await sql<{ id: string }>(
-      "select id from users where username = $1",
+    const existing = await sql<{ id: string; password_hash: string }>(
+      "select id, password_hash from users where username = $1",
       [cred.username],
     );
-    if (existing[0]) continue;
+    if (existing[0]) {
+      if (!verifyPassword(cred.password, existing[0].password_hash)) {
+        await sql("update users set password_hash = $1 where username = $2", [
+          hashPassword(cred.password),
+          cred.username,
+        ]);
+      }
+      continue;
+    }
     await sql(
       `insert into users (id, username, password_hash, role, display_name)
        values ($1, $2, $3, $4, $5)`,

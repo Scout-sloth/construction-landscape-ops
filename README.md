@@ -32,8 +32,8 @@ env -u DATABASE_URL npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). Sign in with local demo users:
 
-- **Owner (live):** `liveuser` / `owner123`
-- **Dev (sandbox):** `sandboxuser` / `dev123`
+- **Owner (live):** `liveuser` / `live123`
+- **Dev (sandbox):** `sandboxuser` / `sandbox123`
 
 ## Build
 
