@@ -1,3 +1,4 @@
+import { ensureSeedUsers } from "./auth";
 import { newId, sql } from "./db";
 
 const CONSTRUCTION_STAGES = [
@@ -23,6 +24,8 @@ const LANDSCAPING_STAGES = [
 ];
 
 export async function ensureSeedData(): Promise<void> {
+  await ensureSeedUsers();
+
   const templates = await sql<{ count: string }>(
     "select count(*)::text as count from workflow_templates",
   );

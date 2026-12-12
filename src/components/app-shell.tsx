@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { logoutAction } from "@/actions/auth";
 import type { Viewer } from "@/lib/auth";
 import type { AppEnvironment } from "@/lib/environment";
 import { ENV_LABELS } from "@/lib/environment";
@@ -12,10 +13,11 @@ export function AppShell({
   environment,
 }: {
   children: ReactNode;
-  viewer: Viewer | null;
+  viewer: Viewer;
   environment: AppEnvironment;
 }) {
   const isSandbox = environment === "sandbox";
+  const roleLabel = viewer.role === "owner" ? "Owner" : "Dev";
 
   return (
     <div className="shell">
@@ -78,33 +80,39 @@ export function AppShell({
             gap: "0.75rem",
           }}
         >
-          {viewer ? <EnvironmentSwitch environment={environment} /> : null}
-          {viewer ? (
-            <div
+          <EnvironmentSwitch environment={environment} role={viewer.role} />
+          <div
+            style={{
+              padding: "0.85rem",
+              borderRadius: 14,
+              background: "rgba(255,255,255,0.06)",
+              border: "1px solid rgba(255,255,255,0.08)",
+            }}
+          >
+            <p style={{ margin: 0, fontWeight: 600 }}>{viewer.name}</p>
+            <p
               style={{
-                padding: "0.85rem",
-                borderRadius: 14,
-                background: "rgba(255,255,255,0.06)",
-                border: "1px solid rgba(255,255,255,0.08)",
+                margin: "0.25rem 0 0",
+                color: "rgba(238,243,240,0.55)",
+                fontSize: "0.85rem",
               }}
             >
-              <p style={{ margin: 0, fontWeight: 600 }}>{viewer.name}</p>
-              <p
+              @{viewer.username} · {roleLabel}
+            </p>
+            <form action={logoutAction} style={{ marginTop: "0.75rem" }}>
+              <button
+                type="submit"
+                className="btn env-btn"
                 style={{
-                  margin: "0.25rem 0 0",
-                  color: "rgba(238,243,240,0.55)",
-                  fontSize: "0.85rem",
+                  width: "100%",
+                  background: "transparent",
+                  border: "1px solid rgba(255,255,255,0.22)",
                 }}
               >
-                {viewer.email || "Signed in"}
-                {viewer.simulated ? " · simulated viewer" : ""}
-              </p>
-            </div>
-          ) : (
-            <p style={{ color: "rgba(238,243,240,0.55)", fontSize: "0.9rem" }}>
-              Sign in through Cursor to use Plotline.
-            </p>
-          )}
+                Sign out
+              </button>
+            </form>
+          </div>
         </div>
       </aside>
       <div className="main">{children}</div>

@@ -1,11 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { Metadata } from "next";
 import { Fraunces, Outfit } from "next/font/google";
-import { connection } from "next/server";
-import { Suspense } from "react";
-import { AppShell } from "@/components/app-shell";
-import { getViewer } from "@/lib/auth";
-import { getActiveEnvironment } from "@/lib/environment";
 import "./globals.css";
 
 const fraunces = Fraunces({
@@ -37,34 +32,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           } as CSSProperties
         }
       >
-        <Suspense fallback={<ShellFallback />}>
-          <DynamicShell>{children}</DynamicShell>
-        </Suspense>
+        {children}
       </body>
     </html>
-  );
-}
-
-async function DynamicShell({ children }: { children: ReactNode }) {
-  await connection();
-  const [viewer, environment] = await Promise.all([
-    getViewer(),
-    getActiveEnvironment(),
-  ]);
-  return (
-    <AppShell viewer={viewer} environment={environment}>
-      {children}
-    </AppShell>
-  );
-}
-
-function ShellFallback() {
-  return (
-    <div className="shell">
-      <aside className="sidebar" />
-      <div className="main">
-        <p className="muted">Loading workspace…</p>
-      </div>
-    </div>
   );
 }
