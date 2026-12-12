@@ -16,7 +16,7 @@ export function LoginForm() {
           name="username"
           autoComplete="username"
           required
-          placeholder="owner or dev"
+          placeholder="liveuser or sandboxuser"
         />
       </label>
       <label className="stack" style={{ gap: "0.35rem" }}>

@@ -26,20 +26,26 @@ export { SESSION_COOKIE } from "./session";
 
 export const DEMO_CREDENTIALS = [
   {
-    username: "owner",
+    username: "liveuser",
     password: "owner123",
     role: "owner" as const,
     displayName: "Owner",
     environment: "live" as const,
   },
   {
-    username: "dev",
+    username: "sandboxuser",
     password: "dev123",
     role: "dev" as const,
     displayName: "Dev",
     environment: "sandbox" as const,
   },
 ] as const;
+
+/** Prior seed usernames → current (rename on ensure for existing DBs). */
+const LEGACY_USERNAMES: Record<string, string> = {
+  owner: "liveuser",
+  dev: "sandboxuser",
+};
 
 export function environmentForRole(role: UserRole): AppEnvironment {
   return role === "owner" ? "live" : "sandbox";
@@ -70,6 +76,13 @@ function verifyPassword(password: string, stored: string): boolean {
 }
 
 export async function ensureSeedUsers(): Promise<void> {
+  for (const [legacy, next] of Object.entries(LEGACY_USERNAMES)) {
+    await sql("update users set username = $1 where username = $2", [
+      next,
+      legacy,
+    ]);
+  }
+
   for (const cred of DEMO_CREDENTIALS) {
     const existing = await sql<{ id: string }>(
       "select id from users where username = $1",

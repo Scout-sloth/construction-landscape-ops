@@ -30,7 +30,10 @@ npm install
 env -u DATABASE_URL npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Local identity is simulated via `cursor/identity.dev.ts`.
+Open [http://localhost:3000](http://localhost:3000). Sign in with local demo users:
+
+- **Owner (live):** `liveuser` / `owner123`
+- **Dev (sandbox):** `sandboxuser` / `dev123`
 
 ## Build
 
