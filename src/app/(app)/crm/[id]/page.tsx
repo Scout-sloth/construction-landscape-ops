@@ -50,7 +50,7 @@ async function ContactDetail({ id }: { id: string }) {
       <PageHeader
         eyebrow="CRM · Contact"
         title={contact.name}
-        description={`${contact.company || "Independent"} · ${contact.status} · ${contact.pipeline_stage}`}
+        description={`${contact.company || "No address"} · ${contact.status} · ${contact.pipeline_stage}`}
         actions={
           <Link className="btn btn-secondary" href="/crm">
             Back to pipeline
@@ -73,7 +73,7 @@ async function ContactDetail({ id }: { id: string }) {
                 <input id="name" name="name" defaultValue={contact.name} required autoComplete="off" />
               </div>
               <div className="field">
-                <label htmlFor="company">Company</label>
+                <label htmlFor="company">Address</label>
                 <input id="company" name="company" defaultValue={contact.company} autoComplete="off" />
               </div>
               <div className="field">

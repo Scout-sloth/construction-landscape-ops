@@ -41,8 +41,8 @@ async function CrmContent() {
               <input id="name" name="name" required placeholder="Alex Rivera" autoComplete="off" />
             </div>
             <div className="field">
-              <label htmlFor="company">Company / site</label>
-              <input id="company" name="company" placeholder="Rivera Residence" autoComplete="off" />
+              <label htmlFor="company">Address</label>
+              <input id="company" name="company" placeholder="123 Oak Lane" autoComplete="off" />
             </div>
             <div className="field">
               <label htmlFor="email">Email</label>
@@ -108,7 +108,7 @@ async function CrmContent() {
                     {contact.name}
                   </Link>
                   <p className="muted" style={{ margin: "0.25rem 0 0.55rem", fontSize: "0.88rem" }}>
-                    {contact.company || contact.email || "No company"}
+                    {contact.company || contact.email || "No address"}
                     {contact.campaign_name ? ` · ${contact.campaign_name}` : ""}
                   </p>
                   <form action={updateContactStage} className="row wrap" autoComplete="off">
