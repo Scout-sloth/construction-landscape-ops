@@ -1,33 +1,28 @@
-import { sql } from "../db";
 import { getActiveEnvironment } from "../environment";
+import { envSql } from "../repo";
 import { ensureSeedData } from "../seed";
 import type { Contact, ContactInteraction, FollowUp, PipelineStage } from "../types";
 
 export async function listContacts() {
   await ensureSeedData();
-  const environment = await getActiveEnvironment();
-  return sql<Contact>(
-    `select c.*, cam.name as campaign_name
-     from contacts c
-     left join campaigns cam
-       on cam.id = c.campaign_id and cam.environment = c.environment
-     where c.environment = $1
-     order by c.updated_at desc`,
-    [environment],
-  );
+  return envSql<Contact>((t, environment) => ({
+    text: `select c.*, cam.name as campaign_name, $1::text as environment
+           from ${t.contacts} c
+           left join ${t.campaigns} cam on cam.id = c.campaign_id
+           order by c.updated_at desc`,
+    params: [environment],
+  }));
 }
 
 export async function getContact(id: string) {
   await ensureSeedData();
-  const environment = await getActiveEnvironment();
-  const rows = await sql<Contact>(
-    `select c.*, cam.name as campaign_name
-     from contacts c
-     left join campaigns cam
-       on cam.id = c.campaign_id and cam.environment = c.environment
-     where c.id = $1 and c.environment = $2`,
-    [id, environment],
-  );
+  const rows = await envSql<Contact>((t, environment) => ({
+    text: `select c.*, cam.name as campaign_name, $2::text as environment
+           from ${t.contacts} c
+           left join ${t.campaigns} cam on cam.id = c.campaign_id
+           where c.id = $1`,
+    params: [id, environment],
+  }));
   return rows[0] ?? null;
 }
 
@@ -49,23 +44,25 @@ export async function listContactsByStage() {
 
 export async function listFollowUpsForContact(contactId: string) {
   const environment = await getActiveEnvironment();
-  return sql<FollowUp>(
-    `select * from follow_ups
-     where contact_id = $1 and environment = $2
-     order by case when status = 'open' then 0 else 1 end,
-              due_at nulls last, created_at desc`,
-    [contactId, environment],
+  return envSql<FollowUp>(
+    (t) => ({
+      text: `select *, $2::text as environment
+             from ${t.follow_ups}
+             where contact_id = $1
+             order by case when status = 'open' then 0 else 1 end,
+                      due_at nulls last, created_at desc`,
+      params: [contactId, environment],
+    }),
+    environment,
   );
 }
 
 export async function listInteractionsForContact(contactId: string) {
-  const environment = await getActiveEnvironment();
-  return sql<ContactInteraction>(
-    `select i.*
-     from contact_interactions i
-     inner join contacts c on c.id = i.contact_id
-     where i.contact_id = $1 and c.environment = $2
-     order by i.occurred_at desc, i.created_at desc`,
-    [contactId, environment],
-  );
+  return envSql<ContactInteraction>((t) => ({
+    text: `select i.*
+           from ${t.contact_interactions} i
+           where i.contact_id = $1
+           order by i.occurred_at desc, i.created_at desc`,
+    params: [contactId],
+  }));
 }

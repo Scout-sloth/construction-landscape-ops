@@ -2,6 +2,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { newId, sql } from "./db";
+import { sharedTables } from "./tables";
 import type { AppEnvironment } from "./types";
 import {
   readSessionUserId,
@@ -76,8 +77,9 @@ function verifyPassword(password: string, stored: string): boolean {
 }
 
 export async function ensureSeedUsers(): Promise<void> {
+  const users = sharedTables().users;
   for (const [legacy, next] of Object.entries(LEGACY_USERNAMES)) {
-    await sql("update users set username = $1 where username = $2", [
+    await sql(`update ${users} set username = $1 where username = $2`, [
       next,
       legacy,
     ]);
@@ -85,20 +87,20 @@ export async function ensureSeedUsers(): Promise<void> {
 
   for (const cred of DEMO_CREDENTIALS) {
     const existing = await sql<{ id: string; password_hash: string }>(
-      "select id, password_hash from users where username = $1",
+      `select id, password_hash from ${users} where username = $1`,
       [cred.username],
     );
     if (existing[0]) {
       if (!verifyPassword(cred.password, existing[0].password_hash)) {
-        await sql("update users set password_hash = $1 where username = $2", [
-          hashPassword(cred.password),
-          cred.username,
-        ]);
+        await sql(
+          `update ${users} set password_hash = $1 where username = $2`,
+          [hashPassword(cred.password), cred.username],
+        );
       }
       continue;
     }
     await sql(
-      `insert into users (id, username, password_hash, role, display_name)
+      `insert into ${users} (id, username, password_hash, role, display_name)
        values ($1, $2, $3, $4, $5)`,
       [
         newId(),
@@ -123,7 +125,8 @@ export async function authenticateUser(
     role: UserRole;
     display_name: string;
   }>(
-    "select id, username, password_hash, role, display_name from users where username = $1",
+    `select id, username, password_hash, role, display_name
+     from ${sharedTables().users} where username = $1`,
     [username],
   );
   const row = rows[0];
@@ -156,9 +159,10 @@ export async function getViewer(): Promise<Viewer | null> {
     username: string;
     role: UserRole;
     display_name: string;
-  }>("select id, username, role, display_name from users where id = $1", [
-    userId,
-  ]);
+  }>(
+    `select id, username, role, display_name from ${sharedTables().users} where id = $1`,
+    [userId],
+  );
   const row = rows[0];
   if (!row) return null;
   return toViewer(row);

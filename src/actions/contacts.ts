@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
-import { newId, sql } from "@/lib/db";
-import { getActiveEnvironment } from "@/lib/environment";
+import { newId } from "@/lib/db";
 import { parsePacificDateTime } from "@/lib/format";
+import { envSql, sharedTables, sql } from "@/lib/repo";
 import type { ContactStatus, InteractionType, PipelineStage } from "@/lib/types";
 
 const INTERACTION_TYPE_SET = new Set<InteractionType>([
@@ -19,26 +19,25 @@ function str(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
 }
 
-async function assertCampaignInEnv(campaignId: string | null, environment: string) {
+async function assertCampaignInEnv(campaignId: string | null) {
   if (!campaignId) return;
-  const rows = await sql<{ id: string }>(
-    `select id from campaigns where id = $1 and environment = $2`,
-    [campaignId, environment],
-  );
+  const rows = await envSql<{ id: string }>((t) => ({
+    text: `select id from ${t.campaigns} where id = $1`,
+    params: [campaignId],
+  }));
   if (!rows[0]) throw new Error("Campaign not found in this environment");
 }
 
 export async function createContact(formData: FormData) {
   const viewer = await requireViewer();
-  const environment = await getActiveEnvironment();
   const id = newId();
   const campaignId = str(formData, "campaign_id") || null;
-  await assertCampaignInEnv(campaignId, environment);
-  await sql(
-    `insert into contacts
-      (id, name, company, email, phone, status, pipeline_stage, campaign_id, notes, environment, created_by)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-    [
+  await assertCampaignInEnv(campaignId);
+  await envSql((t) => ({
+    text: `insert into ${t.contacts}
+      (id, name, company, email, phone, status, pipeline_stage, campaign_id, notes, created_by)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    params: [
       id,
       str(formData, "name") || "Untitled lead",
       str(formData, "company"),
@@ -48,10 +47,9 @@ export async function createContact(formData: FormData) {
       (str(formData, "pipeline_stage") as PipelineStage) || "new",
       campaignId,
       str(formData, "notes"),
-      environment,
       viewer.sub,
     ],
-  );
+  }));
   revalidatePath("/");
   revalidatePath("/crm");
   if (campaignId) revalidatePath(`/campaigns/${campaignId}`);
@@ -60,25 +58,24 @@ export async function createContact(formData: FormData) {
 
 export async function updateContactStage(formData: FormData) {
   await requireViewer();
-  const environment = await getActiveEnvironment();
   const id = str(formData, "id");
   const stage = str(formData, "pipeline_stage") as PipelineStage;
   const status =
     stage === "won" ? "client" : stage === "lost" ? "inactive" : null;
   if (status) {
-    await sql(
-      `update contacts
-       set pipeline_stage = $2, status = $3, updated_at = now()
-       where id = $1 and environment = $4`,
-      [id, stage, status, environment],
-    );
+    await envSql((t) => ({
+      text: `update ${t.contacts}
+             set pipeline_stage = $2, status = $3, updated_at = now()
+             where id = $1`,
+      params: [id, stage, status],
+    }));
   } else {
-    await sql(
-      `update contacts
-       set pipeline_stage = $2, updated_at = now()
-       where id = $1 and environment = $3`,
-      [id, stage, environment],
-    );
+    await envSql((t) => ({
+      text: `update ${t.contacts}
+             set pipeline_stage = $2, updated_at = now()
+             where id = $1`,
+      params: [id, stage],
+    }));
   }
   revalidatePath("/");
   revalidatePath("/crm");
@@ -87,17 +84,16 @@ export async function updateContactStage(formData: FormData) {
 
 export async function updateContact(formData: FormData) {
   await requireViewer();
-  const environment = await getActiveEnvironment();
   const id = str(formData, "id");
   const campaignId = str(formData, "campaign_id") || null;
-  await assertCampaignInEnv(campaignId, environment);
-  await sql(
-    `update contacts set
+  await assertCampaignInEnv(campaignId);
+  await envSql((t) => ({
+    text: `update ${t.contacts} set
       name = $2, company = $3, email = $4, phone = $5,
       status = $6, pipeline_stage = $7, campaign_id = $8, notes = $9,
       updated_at = now()
-     where id = $1 and environment = $10`,
-    [
+     where id = $1`,
+    params: [
       id,
       str(formData, "name"),
       str(formData, "company"),
@@ -107,9 +103,8 @@ export async function updateContact(formData: FormData) {
       str(formData, "pipeline_stage"),
       campaignId,
       str(formData, "notes"),
-      environment,
     ],
-  );
+  }));
   revalidatePath("/");
   revalidatePath("/crm");
   revalidatePath(`/crm/${id}`);
@@ -117,14 +112,13 @@ export async function updateContact(formData: FormData) {
 
 export async function createInteraction(formData: FormData) {
   const viewer = await requireViewer();
-  const environment = await getActiveEnvironment();
   const contactId = str(formData, "contact_id");
   if (!contactId) throw new Error("Contact is required");
 
-  const contact = await sql<{ id: string }>(
-    `select id from contacts where id = $1 and environment = $2`,
-    [contactId, environment],
-  );
+  const contact = await envSql<{ id: string }>((t) => ({
+    text: `select id from ${t.contacts} where id = $1`,
+    params: [contactId],
+  }));
   if (!contact[0]) throw new Error("Contact not found in this environment");
 
   const typeRaw = str(formData, "type") as InteractionType;
@@ -132,11 +126,11 @@ export async function createInteraction(formData: FormData) {
   const occurredRaw = str(formData, "occurred_at");
   const occurredAt = occurredRaw ? parsePacificDateTime(occurredRaw) : new Date();
 
-  await sql(
-    `insert into contact_interactions
+  await envSql((t) => ({
+    text: `insert into ${t.contact_interactions}
       (id, contact_id, type, occurred_at, summary, created_by)
      values ($1,$2,$3,$4,$5,$6)`,
-    [
+    params: [
       newId(),
       contactId,
       type,
@@ -144,46 +138,44 @@ export async function createInteraction(formData: FormData) {
       str(formData, "summary") || "Logged interaction",
       viewer.sub,
     ],
-  );
+  }));
   revalidatePath("/crm");
   revalidatePath(`/crm/${contactId}`);
 }
 
 export async function createFollowUp(formData: FormData) {
   const viewer = await requireViewer();
-  const environment = await getActiveEnvironment();
   const contactId = str(formData, "contact_id") || null;
   const projectId = str(formData, "project_id") || null;
 
   if (contactId) {
-    const contact = await sql<{ id: string }>(
-      `select id from contacts where id = $1 and environment = $2`,
-      [contactId, environment],
-    );
+    const contact = await envSql<{ id: string }>((t) => ({
+      text: `select id from ${t.contacts} where id = $1`,
+      params: [contactId],
+    }));
     if (!contact[0]) throw new Error("Contact not found in this environment");
   }
   if (projectId) {
-    const project = await sql<{ id: string }>(
-      `select id from projects where id = $1 and environment = $2`,
-      [projectId, environment],
-    );
+    const project = await envSql<{ id: string }>((t) => ({
+      text: `select id from ${t.projects} where id = $1`,
+      params: [projectId],
+    }));
     if (!project[0]) throw new Error("Project not found in this environment");
   }
 
-  await sql(
-    `insert into follow_ups
-      (id, contact_id, project_id, title, due_at, status, environment, created_by)
-     values ($1,$2,$3,$4,$5,'open',$6,$7)`,
-    [
+  await envSql((t) => ({
+    text: `insert into ${t.follow_ups}
+      (id, contact_id, project_id, title, due_at, status, created_by)
+     values ($1,$2,$3,$4,$5,'open',$6)`,
+    params: [
       newId(),
       contactId,
       projectId,
       str(formData, "title") || "Follow up",
       str(formData, "due_at") || null,
-      environment,
       viewer.sub,
     ],
-  );
+  }));
   revalidatePath("/");
   if (contactId) {
     revalidatePath("/crm");
@@ -197,19 +189,19 @@ export async function createFollowUp(formData: FormData) {
 
 export async function completeFollowUp(formData: FormData) {
   await requireViewer();
-  const environment = await getActiveEnvironment();
   const id = str(formData, "id");
-  const rows = await sql<{ contact_id: string | null; project_id: string | null }>(
-    `select contact_id, project_id from follow_ups
-     where id = $1 and environment = $2`,
-    [id, environment],
+  const rows = await envSql<{ contact_id: string | null; project_id: string | null }>(
+    (t) => ({
+      text: `select contact_id, project_id from ${t.follow_ups} where id = $1`,
+      params: [id],
+    }),
   );
-  await sql(
-    `update follow_ups
-     set status = 'done'
-     where id = $1 and status = 'open' and environment = $2`,
-    [id, environment],
-  );
+  await envSql((t) => ({
+    text: `update ${t.follow_ups}
+           set status = 'done'
+           where id = $1 and status = 'open'`,
+    params: [id],
+  }));
   revalidatePath("/");
   revalidatePath("/crm");
   revalidatePath("/projects");
@@ -220,48 +212,47 @@ export async function completeFollowUp(formData: FormData) {
 
 export async function convertContactToProject(formData: FormData) {
   const viewer = await requireViewer();
-  const environment = await getActiveEnvironment();
   const contactId = str(formData, "contact_id");
   const templateId = str(formData, "template_id");
   const projectName = str(formData, "name") || "New project";
   const address = str(formData, "address");
+  const shared = sharedTables();
 
-  const contactRows = await sql<{ name: string; company: string }>(
-    `select name, company from contacts where id = $1 and environment = $2`,
-    [contactId, environment],
-  );
+  const contactRows = await envSql<{ name: string; company: string }>((t) => ({
+    text: `select name, company from ${t.contacts} where id = $1`,
+    params: [contactId],
+  }));
   const contact = contactRows[0];
   if (!contact) throw new Error("Contact not found");
 
   const projectId = newId();
-  await sql(
-    `insert into projects
-      (id, name, contact_id, template_id, address, notes, environment, created_by)
-     values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-    [
+  await envSql((t) => ({
+    text: `insert into ${t.projects}
+      (id, name, contact_id, template_id, address, notes, created_by)
+     values ($1,$2,$3,$4,$5,$6,$7)`,
+    params: [
       projectId,
       projectName || `${contact.company || contact.name} job`,
       contactId,
       templateId || null,
       address,
       "Converted from CRM pipeline",
-      environment,
       viewer.sub,
     ],
-  );
+  }));
 
   if (templateId) {
     const stages = await sql<{ name: string; sort_order: number; checklist: string }>(
-      `select name, sort_order, checklist from workflow_template_stages
+      `select name, sort_order, checklist from ${shared.workflow_template_stages}
        where template_id = $1 order by sort_order`,
       [templateId],
     );
     for (const [index, stage] of stages.entries()) {
-      await sql(
-        `insert into project_stages
+      await envSql((t) => ({
+        text: `insert into ${t.project_stages}
           (id, project_id, name, sort_order, status, checklist)
          values ($1,$2,$3,$4,$5,$6)`,
-        [
+        params: [
           newId(),
           projectId,
           stage.name,
@@ -269,16 +260,16 @@ export async function convertContactToProject(formData: FormData) {
           index === 0 ? "active" : "pending",
           stage.checklist,
         ],
-      );
+      }));
     }
   }
 
-  await sql(
-    `update contacts
-     set status = 'client', pipeline_stage = 'won', updated_at = now()
-     where id = $1 and environment = $2`,
-    [contactId, environment],
-  );
+  await envSql((t) => ({
+    text: `update ${t.contacts}
+           set status = 'client', pipeline_stage = 'won', updated_at = now()
+           where id = $1`,
+    params: [contactId],
+  }));
 
   revalidatePath("/");
   revalidatePath("/crm");

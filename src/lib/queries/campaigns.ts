@@ -1,48 +1,46 @@
-import { sql } from "../db";
-import { getActiveEnvironment } from "../environment";
+import { envSql } from "../repo";
 import { ensureSeedData } from "../seed";
 import type { Campaign, Contact } from "../types";
 
 export async function listCampaigns() {
   await ensureSeedData();
-  const environment = await getActiveEnvironment();
-  return sql<Campaign>(
-    `select c.*,
+  return envSql<Campaign>((t, environment) => ({
+    text: `select c.*,
+            $1::text as environment,
             (
               select count(*)::int
-              from contacts ct
-              where ct.campaign_id = c.id and ct.environment = c.environment
+              from ${t.contacts} ct
+              where ct.campaign_id = c.id
             ) as lead_count
-     from campaigns c
-     where c.environment = $1
+     from ${t.campaigns} c
      order by c.updated_at desc`,
-    [environment],
-  );
+    params: [environment],
+  }));
 }
 
 export async function getCampaign(id: string) {
   await ensureSeedData();
-  const environment = await getActiveEnvironment();
-  const rows = await sql<Campaign>(
-    `select c.*,
+  const rows = await envSql<Campaign>((t, environment) => ({
+    text: `select c.*,
+            $2::text as environment,
             (
               select count(*)::int
-              from contacts ct
-              where ct.campaign_id = c.id and ct.environment = c.environment
+              from ${t.contacts} ct
+              where ct.campaign_id = c.id
             ) as lead_count
-     from campaigns c
-     where c.id = $1 and c.environment = $2`,
-    [id, environment],
-  );
+     from ${t.campaigns} c
+     where c.id = $1`,
+    params: [id, environment],
+  }));
   return rows[0] ?? null;
 }
 
 export async function listCampaignLeads(campaignId: string) {
-  const environment = await getActiveEnvironment();
-  return sql<Contact>(
-    `select * from contacts
-     where campaign_id = $1 and environment = $2
-     order by updated_at desc`,
-    [campaignId, environment],
-  );
+  return envSql<Contact>((t, environment) => ({
+    text: `select *, $2::text as environment
+           from ${t.contacts}
+           where campaign_id = $1
+           order by updated_at desc`,
+    params: [campaignId, environment],
+  }));
 }

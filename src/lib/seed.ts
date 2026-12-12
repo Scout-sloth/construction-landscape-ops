@@ -1,5 +1,6 @@
 import { ensureSeedUsers } from "./auth";
 import { newId, sql } from "./db";
+import { sharedTables } from "./tables";
 
 const CONSTRUCTION_STAGES = [
   { name: "Inquiry", checklist: "Capture scope; schedule site visit" },
@@ -25,9 +26,10 @@ const LANDSCAPING_STAGES = [
 
 export async function ensureSeedData(): Promise<void> {
   await ensureSeedUsers();
+  const shared = sharedTables();
 
   const templates = await sql<{ count: string }>(
-    "select count(*)::text as count from workflow_templates",
+    `select count(*)::text as count from ${shared.workflow_templates}`,
   );
   if (Number(templates[0]?.count ?? 0) === 0) {
     await seedTemplate(
@@ -45,7 +47,7 @@ export async function ensureSeedData(): Promise<void> {
   }
 
   const integrations = await sql<{ count: string }>(
-    "select count(*)::text as count from integrations",
+    `select count(*)::text as count from ${shared.integrations}`,
   );
   if (Number(integrations[0]?.count ?? 0) === 0) {
     const rows: [string, string, string, string][] = [
@@ -70,7 +72,7 @@ export async function ensureSeedData(): Promise<void> {
     ];
     for (const [key, name, status, description] of rows) {
       await sql(
-        `insert into integrations (id, key, name, status, description)
+        `insert into ${shared.integrations} (id, key, name, status, description)
          values ($1, $2, $3, $4, $5)`,
         [newId(), key, name, status, description],
       );
@@ -84,15 +86,16 @@ async function seedTemplate(
   description: string,
   stages: { name: string; checklist: string }[],
 ): Promise<void> {
+  const shared = sharedTables();
   const id = newId();
   await sql(
-    `insert into workflow_templates (id, name, trade, description)
+    `insert into ${shared.workflow_templates} (id, name, trade, description)
      values ($1, $2, $3, $4)`,
     [id, name, trade, description],
   );
   for (const [index, stage] of stages.entries()) {
     await sql(
-      `insert into workflow_template_stages (id, template_id, name, sort_order, checklist)
+      `insert into ${shared.workflow_template_stages} (id, template_id, name, sort_order, checklist)
        values ($1, $2, $3, $4, $5)`,
       [newId(), id, stage.name, index + 1, stage.checklist],
     );

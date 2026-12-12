@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
-import { newId, sql } from "@/lib/db";
-import { getActiveEnvironment } from "@/lib/environment";
+import { newId } from "@/lib/db";
+import { envSql } from "@/lib/repo";
 import type { CampaignChannel, CampaignStatus } from "@/lib/types";
 
 function str(formData: FormData, key: string): string {
@@ -13,13 +13,12 @@ function str(formData: FormData, key: string): string {
 
 export async function createCampaign(formData: FormData) {
   const viewer = await requireViewer();
-  const environment = await getActiveEnvironment();
   const id = newId();
-  await sql(
-    `insert into campaigns
-      (id, name, channel, budget, start_date, end_date, status, notes, environment, created_by)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-    [
+  await envSql((t) => ({
+    text: `insert into ${t.campaigns}
+      (id, name, channel, budget, start_date, end_date, status, notes, created_by)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    params: [
       id,
       str(formData, "name") || "Untitled campaign",
       (str(formData, "channel") as CampaignChannel) || "other",
@@ -28,10 +27,9 @@ export async function createCampaign(formData: FormData) {
       str(formData, "end_date") || null,
       (str(formData, "status") as CampaignStatus) || "draft",
       str(formData, "notes"),
-      environment,
       viewer.sub,
     ],
-  );
+  }));
   revalidatePath("/");
   revalidatePath("/campaigns");
   redirect(`/campaigns/${id}`);
@@ -39,14 +37,13 @@ export async function createCampaign(formData: FormData) {
 
 export async function updateCampaign(formData: FormData) {
   await requireViewer();
-  const environment = await getActiveEnvironment();
   const id = str(formData, "id");
-  await sql(
-    `update campaigns set
+  await envSql((t) => ({
+    text: `update ${t.campaigns} set
       name = $2, channel = $3, budget = $4, start_date = $5, end_date = $6,
       status = $7, notes = $8, updated_at = now()
-     where id = $1 and environment = $9`,
-    [
+     where id = $1`,
+    params: [
       id,
       str(formData, "name"),
       str(formData, "channel"),
@@ -55,9 +52,8 @@ export async function updateCampaign(formData: FormData) {
       str(formData, "end_date") || null,
       str(formData, "status"),
       str(formData, "notes"),
-      environment,
     ],
-  );
+  }));
   revalidatePath("/");
   revalidatePath("/campaigns");
   revalidatePath(`/campaigns/${id}`);
@@ -65,22 +61,21 @@ export async function updateCampaign(formData: FormData) {
 
 export async function attachLeadToCampaign(formData: FormData) {
   await requireViewer();
-  const environment = await getActiveEnvironment();
   const campaignId = str(formData, "campaign_id");
   const contactId = str(formData, "contact_id");
 
-  const campaign = await sql<{ id: string }>(
-    `select id from campaigns where id = $1 and environment = $2`,
-    [campaignId, environment],
-  );
+  const campaign = await envSql<{ id: string }>((t) => ({
+    text: `select id from ${t.campaigns} where id = $1`,
+    params: [campaignId],
+  }));
   if (!campaign[0]) throw new Error("Campaign not found in this environment");
 
-  await sql(
-    `update contacts
-     set campaign_id = $2, updated_at = now()
-     where id = $1 and environment = $3`,
-    [contactId, campaignId, environment],
-  );
+  await envSql((t) => ({
+    text: `update ${t.contacts}
+           set campaign_id = $2, updated_at = now()
+           where id = $1`,
+    params: [contactId, campaignId],
+  }));
   revalidatePath("/campaigns");
   revalidatePath(`/campaigns/${campaignId}`);
   revalidatePath("/crm");

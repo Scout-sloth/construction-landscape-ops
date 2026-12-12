@@ -1,82 +1,76 @@
-import { sql } from "../db";
-import { getActiveEnvironment } from "../environment";
+import { envSql, sharedTables } from "../repo";
 import { ensureSeedData } from "../seed";
 import type { Contact, FollowUp, Project } from "../types";
 
 export async function getDashboardStats() {
   await ensureSeedData();
-  const environment = await getActiveEnvironment();
+  const shared = sharedTables();
+
   const [contacts, projects, campaigns, followUps] = await Promise.all([
-    sql<{ count: string }>(
-      "select count(*)::text as count from contacts where environment = $1",
-      [environment],
-    ),
-    sql<{ count: string }>(
-      "select count(*)::text as count from projects where status = 'active' and environment = $1",
-      [environment],
-    ),
-    sql<{ count: string }>(
-      "select count(*)::text as count from campaigns where status = 'active' and environment = $1",
-      [environment],
-    ),
-    sql<{ count: string }>(
-      "select count(*)::text as count from follow_ups where status = 'open' and environment = $1",
-      [environment],
-    ),
+    envSql<{ count: string }>((t) => ({
+      text: `select count(*)::text as count from ${t.contacts}`,
+    })),
+    envSql<{ count: string }>((t) => ({
+      text: `select count(*)::text as count from ${t.projects} where status = 'active'`,
+    })),
+    envSql<{ count: string }>((t) => ({
+      text: `select count(*)::text as count from ${t.campaigns} where status = 'active'`,
+    })),
+    envSql<{ count: string }>((t) => ({
+      text: `select count(*)::text as count from ${t.follow_ups} where status = 'open'`,
+    })),
   ]);
 
-  const pipeline = await sql<{ pipeline_stage: string; count: string }>(
-    `select pipeline_stage, count(*)::text as count
-     from contacts
-     where status != 'inactive' and environment = $1
-     group by pipeline_stage`,
-    [environment],
+  const pipeline = await envSql<{ pipeline_stage: string; count: string }>(
+    (t) => ({
+      text: `select pipeline_stage, count(*)::text as count
+             from ${t.contacts}
+             where status != 'inactive'
+             group by pipeline_stage`,
+    }),
   );
 
-  const recentContacts = await sql<Contact>(
-    `select c.*, cam.name as campaign_name
-     from contacts c
-     left join campaigns cam
-       on cam.id = c.campaign_id and cam.environment = c.environment
-     where c.environment = $1
-     order by c.updated_at desc
-     limit 5`,
-    [environment],
-  );
+  const recentContacts = await envSql<Contact>((t, environment) => ({
+    text: `select c.*, cam.name as campaign_name, $1::text as environment
+           from ${t.contacts} c
+           left join ${t.campaigns} cam on cam.id = c.campaign_id
+           order by c.updated_at desc
+           limit 5`,
+    params: [environment],
+  }));
 
-  const activeProjects = await sql<Project>(
-    `select p.*,
+  const activeProjects = await envSql<Project>((t, environment) => ({
+    text: `select p.*,
             ct.name as contact_name,
             wt.name as template_name,
+            $1::text as environment,
             (
-              select ps.name from project_stages ps
+              select ps.name from ${t.project_stages} ps
               where ps.project_id = p.id and ps.status = 'active'
               order by ps.sort_order limit 1
             ) as active_stage
-     from projects p
-     left join contacts ct
-       on ct.id = p.contact_id and ct.environment = p.environment
-     left join workflow_templates wt on wt.id = p.template_id
-     where p.status = 'active' and p.environment = $1
+     from ${t.projects} p
+     left join ${t.contacts} ct on ct.id = p.contact_id
+     left join ${shared.workflow_templates} wt on wt.id = p.template_id
+     where p.status = 'active'
      order by p.updated_at desc
      limit 5`,
-    [environment],
-  );
+    params: [environment],
+  }));
 
-  const openFollowUps = await sql<FollowUp>(
-    `select f.*,
+  const openFollowUps = await envSql<FollowUp>((t, environment) => ({
+    text: `select f.*,
             ct.name as contact_name,
-            p.name as project_name
-     from follow_ups f
-     left join contacts ct
-       on ct.id = f.contact_id and ct.environment = f.environment
-     left join projects p
-       on p.id = f.project_id and p.environment = f.environment
-     where f.status = 'open' and f.environment = $1
+            p.name as project_name,
+            $1::text as environment
+     from ${t.follow_ups} f
+     left join ${t.contacts} ct on ct.id = f.contact_id
+     left join ${t.projects} p on p.id = f.project_id
+     where f.status = 'open'
      order by f.due_at nulls last, f.created_at desc
      limit 8`,
-    [environment],
-  );
+    params: [environment],
+  }));
 
   return {
     counts: {

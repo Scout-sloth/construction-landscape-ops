@@ -5,8 +5,8 @@ Admin workspace for construction and landscaping operations: CRM pipeline, reusa
 ## Stack
 
 - Next.js App Router + TypeScript
-- Postgres (Cursor publish-app database) with local PGlite fallback
-- Cursor app identity for private/team sign-in
+- Postgres (or local PGlite when `DATABASE_URL` is unset)
+- Local username/password auth (Owner → live, Dev → sandbox)
 
 ## Modules
 
@@ -17,11 +17,17 @@ Admin workspace for construction and landscaping operations: CRM pipeline, reusa
 
 ## Live vs Sandbox
 
-Transactional data (contacts, projects, campaigns, follow-ups, interactions) is scoped by an `environment` column: `live` or `sandbox`. Workflow templates and integration stubs are shared.
+Transactional data lives in separate Postgres schemas with mirrored tables:
 
-- Switch from the sidebar **Live / Sandbox** controls (cookie `plotline_env`).
-- Existing rows migrate as `live`.
-- Local PGlite file: `.pglite/` (same DB; rows filtered by environment). With `DATABASE_URL`, the same Postgres database stores both environments as tagged rows.
+| Schema | Tables |
+| --- | --- |
+| `live` | `campaigns`, `contacts`, `projects`, `project_stages`, `follow_ups`, `contact_interactions` |
+| `sandbox` | same mirrored set |
+| `public` (shared) | `users`, `workflow_templates`, `workflow_template_stages`, `integrations` |
+
+App queries go through `src/lib/repo.ts` (`envSql` / `tablesFor`) so the same code path targets the active environment’s schema. Owner accounts are locked to **live**; Dev accounts to **sandbox**.
+
+Local PGlite file: `.pglite/`. Migration `006_env_schemas.sql` moves legacy `environment`-column rows into the schemas.
 
 ## Local development
 
