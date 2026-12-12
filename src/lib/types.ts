@@ -1,0 +1,134 @@
+export type ContactStatus = "prospect" | "client" | "inactive";
+export type PipelineStage =
+  | "new"
+  | "contacted"
+  | "qualified"
+  | "estimate"
+  | "won"
+  | "lost";
+export type CampaignChannel =
+  | "google_ads"
+  | "facebook"
+  | "referral"
+  | "print"
+  | "direct_mail"
+  | "other";
+export type CampaignStatus = "draft" | "active" | "paused" | "completed";
+export type ProjectStatus = "active" | "on_hold" | "completed";
+export type StageStatus = "pending" | "active" | "done";
+export type Trade = "construction" | "landscaping";
+export type FollowUpStatus = "open" | "done";
+export type IntegrationKey = "email" | "sms" | "sharepoint";
+
+export type Contact = {
+  id: string;
+  name: string;
+  company: string;
+  email: string;
+  phone: string;
+  status: ContactStatus;
+  pipeline_stage: PipelineStage;
+  campaign_id: string | null;
+  campaign_name?: string | null;
+  notes: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Campaign = {
+  id: string;
+  name: string;
+  channel: CampaignChannel;
+  budget: string | number;
+  start_date: string | null;
+  end_date: string | null;
+  status: CampaignStatus;
+  notes: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  lead_count?: number;
+};
+
+export type WorkflowTemplate = {
+  id: string;
+  name: string;
+  trade: Trade;
+  description: string;
+  created_at: string;
+};
+
+export type WorkflowTemplateStage = {
+  id: string;
+  template_id: string;
+  name: string;
+  sort_order: number;
+  checklist: string;
+};
+
+export type Project = {
+  id: string;
+  name: string;
+  contact_id: string | null;
+  contact_name?: string | null;
+  template_id: string | null;
+  template_name?: string | null;
+  status: ProjectStatus;
+  address: string;
+  notes: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  active_stage?: string | null;
+};
+
+export type ProjectStage = {
+  id: string;
+  project_id: string;
+  name: string;
+  sort_order: number;
+  status: StageStatus;
+  checklist: string;
+  completed_at: string | null;
+};
+
+export type FollowUp = {
+  id: string;
+  contact_id: string | null;
+  project_id: string | null;
+  contact_name?: string | null;
+  project_name?: string | null;
+  title: string;
+  due_at: string | null;
+  status: FollowUpStatus;
+  created_by: string;
+  created_at: string;
+};
+
+export type Integration = {
+  id: string;
+  key: IntegrationKey;
+  name: string;
+  status: "coming_later" | "stub";
+  description: string;
+  updated_at: string;
+};
+
+export const PIPELINE_STAGES: { id: PipelineStage; label: string }[] = [
+  { id: "new", label: "New" },
+  { id: "contacted", label: "Contacted" },
+  { id: "qualified", label: "Qualified" },
+  { id: "estimate", label: "Estimate" },
+  { id: "won", label: "Won" },
+  { id: "lost", label: "Lost" },
+];
+
+export const CHANNEL_LABELS: Record<CampaignChannel, string> = {
+  google_ads: "Google Ads",
+  facebook: "Facebook",
+  referral: "Referral",
+  print: "Print",
+  direct_mail: "Direct mail",
+  other: "Other",
+};
