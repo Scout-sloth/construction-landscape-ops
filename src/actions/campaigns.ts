@@ -60,7 +60,6 @@ export async function createCampaign(formData: FormData) {
   }));
   revalidatePath("/");
   revalidatePath("/campaigns");
-  revalidatePath("/campaigns/new");
   redirect(`/campaigns/${id}`);
 }
 
