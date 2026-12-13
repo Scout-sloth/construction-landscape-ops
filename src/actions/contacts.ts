@@ -216,6 +216,7 @@ export async function convertContactToProject(formData: FormData) {
   const templateId = str(formData, "template_id");
   const projectName = str(formData, "name") || "New project";
   const address = str(formData, "address");
+  const notes = str(formData, "notes");
   const shared = sharedTables();
 
   const contactRows = await envSql<{ name: string; company: string }>((t) => ({
@@ -236,7 +237,7 @@ export async function convertContactToProject(formData: FormData) {
       contactId,
       templateId || null,
       address,
-      "Converted from CRM pipeline",
+      notes,
       viewer.sub,
     ],
   }));

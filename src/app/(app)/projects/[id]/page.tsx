@@ -111,9 +111,14 @@ async function ProjectDetail({ id }: { id: string }) {
             <p style={{ margin: "0 0 0.45rem" }}>
               <strong>Address:</strong> {project.address || "—"}
             </p>
-            <p className="muted" style={{ margin: "0 0 1rem" }}>
-              {project.notes || "No notes"}
-            </p>
+            <div style={{ margin: "0 0 1rem" }}>
+              <p style={{ margin: "0 0 0.35rem" }}>
+                <strong>Scope / details</strong>
+              </p>
+              <p className="muted" style={{ margin: 0, whiteSpace: "pre-wrap" }}>
+                {project.notes || "No scope details yet"}
+              </p>
+            </div>
             <form action={updateProjectStatus} className="row wrap" autoComplete="off">
               <input type="hidden" name="id" value={project.id} />
               <select

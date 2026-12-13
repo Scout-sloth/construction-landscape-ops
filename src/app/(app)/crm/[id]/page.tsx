@@ -169,6 +169,16 @@ async function ContactDetail({ id }: { id: string }) {
                   ))}
                 </select>
               </div>
+              <div className="field">
+                <label htmlFor="project_scope">Project scope / details</label>
+                <textarea
+                  id="project_scope"
+                  name="notes"
+                  placeholder="Work included, materials, site constraints, client preferences"
+                  defaultValue={contact.notes}
+                  autoComplete="off"
+                />
+              </div>
               <button className="btn" type="submit">
                 Create project
               </button>
