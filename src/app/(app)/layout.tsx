@@ -2,23 +2,34 @@ import type { ReactNode } from "react";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, type Viewer } from "@/lib/auth";
 import { getActiveEnvironment } from "@/lib/environment";
 
-export default function AppLayout({ children }: { children: ReactNode }) {
+/** Auth + env cookies make this route inherently dynamic; avoid instant retry thrash. */
+export const instant = false;
+
+export default async function AppLayout({ children }: { children: ReactNode }) {
+  await connection();
+  // Auth must run outside Suspense. A redirect inside the Suspense boundary
+  // returns 200 HTML + an instant-validation retry loop instead of a real
+  // HTTP redirect — and with a stale session cookie after DB recreate,
+  // proxy keeps bouncing /login → / forever.
+  const viewer = await requireAuth();
   return (
     <Suspense fallback={<ShellFallback />}>
-      <DynamicShell>{children}</DynamicShell>
+      <DynamicShell viewer={viewer}>{children}</DynamicShell>
     </Suspense>
   );
 }
 
-async function DynamicShell({ children }: { children: ReactNode }) {
-  await connection();
-  const [viewer, environment] = await Promise.all([
-    requireAuth(),
-    getActiveEnvironment(),
-  ]);
+async function DynamicShell({
+  viewer,
+  children,
+}: {
+  viewer: Viewer;
+  children: ReactNode;
+}) {
+  const environment = await getActiveEnvironment();
   return (
     <AppShell viewer={viewer} environment={environment}>
       {children}

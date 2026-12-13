@@ -1,10 +1,20 @@
 import { connection } from "next/server";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { LoginForm } from "@/components/login-form";
-import { DEMO_CREDENTIALS } from "@/lib/auth";
+import { DEMO_CREDENTIALS, getViewer } from "@/lib/auth";
 import { ENV_LABELS } from "@/lib/environment";
 
-export default function LoginPage() {
+export const instant = false;
+
+export default async function LoginPage() {
+  await connection();
+  // Only bounce away when the session maps to a real user (not a stale cookie).
+  const viewer = await getViewer();
+  if (viewer) {
+    redirect("/");
+  }
+
   return (
     <Suspense fallback={<p className="muted">Loading sign-in…</p>}>
       <LoginScreen />
@@ -12,9 +22,7 @@ export default function LoginPage() {
   );
 }
 
-async function LoginScreen() {
-  await connection();
-
+function LoginScreen() {
   return (
     <div
       className="animate-fade"

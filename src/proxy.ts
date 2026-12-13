@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { hasValidSessionCookie, SESSION_COOKIE } from "@/lib/session";
 
-const PUBLIC_PATHS = new Set(["/login"]);
+const PUBLIC_PATHS = new Set(["/login", "/auth/clear-session"]);
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -25,9 +25,10 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(login);
   }
 
-  if (authed && isPublic) {
-    return NextResponse.redirect(new URL("/", request.url));
-  }
+  // Do not bounce signed-in cookies away from /login here. After a DB recreate
+  // the cookie can still verify while the user id is gone; bouncing /login → /
+  // plus a Suspense-wrapped requireAuth redirect caused an infinite reload loop.
+  // The login page redirects itself only when getViewer() finds a real user.
 
   return NextResponse.next();
 }

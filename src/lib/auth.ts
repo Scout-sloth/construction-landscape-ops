@@ -196,6 +196,13 @@ export async function requireViewer(): Promise<Viewer> {
 export async function requireAuth(): Promise<Viewer> {
   const viewer = await getViewer();
   if (!viewer) {
+    const jar = await cookies();
+    // Stale signed cookie (user id gone after DB recreate) must be cleared in a
+    // Route Handler — RSC cannot mutate cookies. Otherwise proxy may treat the
+    // browser as signed-in while requireAuth keeps failing.
+    if (jar.get(SESSION_COOKIE)?.value) {
+      redirect("/auth/clear-session");
+    }
     redirect("/login");
   }
   return viewer;
