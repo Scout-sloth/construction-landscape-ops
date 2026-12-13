@@ -112,9 +112,9 @@ async function CampaignDetail({
   return (
     <div className="stack">
       <PageHeader
-        eyebrow="Campaigns · Detail"
+        eyebrow="Campaigns · Setup"
         title={campaign.name}
-        description={`${formatChannels(campaign.channels)} · ${campaign.lead_count ?? 0} linked leads · ${Number(campaign.responses_received) || 0} responses`}
+        description={`Step 2 — set channels, outreach schedule, and email. ${formatChannels(campaign.channels)} · ${campaign.lead_count ?? 0} linked leads · ${Number(campaign.responses_received) || 0} responses`}
         actions={
           <Link className="btn btn-secondary" href="/campaigns">
             All campaigns
@@ -154,9 +154,12 @@ async function CampaignDetail({
         style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}
       >
         <div className="panel animate-rise" style={{ padding: "1.25rem" }}>
-          <h2 className="h-display" style={{ margin: "0 0 1rem", fontSize: "1.25rem" }}>
-            Campaign settings
+          <h2 className="h-display" style={{ margin: "0 0 0.5rem", fontSize: "1.25rem" }}>
+            Campaign setup
           </h2>
+          <p className="muted" style={{ margin: "0 0 1rem" }}>
+            Finish channels, outreach schedule, and default email copy here.
+          </p>
           <form action={updateCampaign} className="stack" autoComplete="off">
             <input type="hidden" name="id" value={campaign.id} />
             <div className="form-grid">
@@ -197,6 +200,9 @@ async function CampaignDetail({
                     </label>
                   ))}
                 </div>
+                <p className="muted" style={{ margin: "0.35rem 0 0", fontSize: "0.82rem" }}>
+                  Email works now; SMS stays available for later.
+                </p>
               </div>
               <div className="field">
                 <label htmlFor="budget">Budget</label>
@@ -211,7 +217,7 @@ async function CampaignDetail({
                 />
               </div>
               <div className="field">
-                <label htmlFor="start_date">Begin date</label>
+                <label htmlFor="start_date">Start date</label>
                 <input
                   id="start_date"
                   name="start_date"
@@ -251,6 +257,7 @@ async function CampaignDetail({
                 id="message_subject"
                 name="message_subject"
                 defaultValue={campaign.message_subject}
+                placeholder="Used when sending and when saving as a template"
                 autoComplete="off"
               />
             </div>
@@ -260,13 +267,14 @@ async function CampaignDetail({
                 id="message_body"
                 name="message_body"
                 defaultValue={campaign.message_body}
+                placeholder="Message draft for this campaign"
                 rows={3}
                 autoComplete="off"
               />
             </div>
             <div>
               <button className="btn" type="submit">
-                Save campaign
+                Save setup
               </button>
             </div>
           </form>

@@ -31,46 +31,12 @@ function dateOrNull(value: string): string | null {
 export async function createCampaign(formData: FormData) {
   const viewer = await requireViewer();
   const id = newId();
-  const templateId = str(formData, "template_id");
-  const shared = sharedTables();
 
-  let name = str(formData, "name") || "Untitled campaign";
-  let channels = parseChannels(formData);
-  let budget = Number(str(formData, "budget") || 0);
-  let notes = str(formData, "notes");
-  let messageSubject = str(formData, "message_subject");
-  let messageBody = str(formData, "message_body");
-  let status = (str(formData, "status") as CampaignStatus) || "draft";
-  let startDate = dateOrNull(str(formData, "start_date"));
-  let outreachScheduledOn = dateOrNull(str(formData, "outreach_scheduled_on"));
-  let endDate = dateOrNull(str(formData, "end_date"));
-
-  if (templateId) {
-    const templates = await sql<{
-      name: string;
-      channels: CampaignChannel[] | string;
-      budget: string | number;
-      notes: string;
-      message_subject: string;
-      message_body: string;
-    }>(
-      `select name, channels, budget, notes, message_subject, message_body
-       from ${shared.campaign_templates}
-       where id = $1`,
-      [templateId],
-    );
-    const template = templates[0];
-    if (template) {
-      if (!str(formData, "name")) name = template.name;
-      if (formData.getAll("channels").length === 0) {
-        channels = normalizeChannels(template.channels);
-      }
-      if (!str(formData, "budget")) budget = Number(template.budget) || 0;
-      if (!notes) notes = template.notes;
-      if (!messageSubject) messageSubject = template.message_subject;
-      if (!messageBody) messageBody = template.message_body;
-    }
-  }
+  // Step 1: general info only. Channels, outreach schedule, and email copy
+  // are configured on the campaign detail / setup screen after create.
+  const name = str(formData, "name") || "Untitled campaign";
+  const startDate = dateOrNull(str(formData, "start_date"));
+  const endDate = dateOrNull(str(formData, "end_date"));
 
   await envSql((t) => ({
     text: `insert into ${t.campaigns}
@@ -80,15 +46,15 @@ export async function createCampaign(formData: FormData) {
     params: [
       id,
       name,
-      channels,
-      budget,
+      ["email"] as CampaignChannel[],
+      0,
       startDate,
-      outreachScheduledOn,
+      null,
       endDate,
-      status,
-      notes,
-      messageSubject,
-      messageBody,
+      "draft" satisfies CampaignStatus,
+      "",
+      "",
+      "",
       viewer.sub,
     ],
   }));
