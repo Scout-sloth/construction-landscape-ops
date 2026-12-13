@@ -14,9 +14,11 @@ import {
   updateCampaign,
 } from "@/actions/campaigns";
 import { sendCampaignEmails } from "@/actions/email";
+import { CampaignEmailFields } from "@/components/campaign-email-fields";
 import { PageHeader } from "@/components/page-header";
 import { isEmailConfigured } from "@/lib/email";
 import {
+  listAssets,
   listCampaignAssets,
   listUnlinkedAssets,
 } from "@/lib/queries/assets";
@@ -103,15 +105,23 @@ async function CampaignDetail({
   failed?: string;
 }) {
   await connection();
-  const [campaign, leads, contacts, responses, linkedAssets, availableAssets] =
-    await Promise.all([
-      getCampaign(id),
-      listCampaignLeads(id),
-      listContacts(),
-      listCampaignResponses(id),
-      listCampaignAssets(id),
-      listUnlinkedAssets(id),
-    ]);
+  const [
+    campaign,
+    leads,
+    contacts,
+    responses,
+    linkedAssets,
+    availableAssets,
+    emailAssets,
+  ] = await Promise.all([
+    getCampaign(id),
+    listCampaignLeads(id),
+    listContacts(),
+    listCampaignResponses(id),
+    listCampaignAssets(id),
+    listUnlinkedAssets(id),
+    listAssets("email"),
+  ]);
   if (!campaign) notFound();
 
   const selectedChannels = new Set(normalizeChannels(campaign.channels));
@@ -121,6 +131,14 @@ async function CampaignDetail({
   const audienceWithEmail = leads.filter((lead) => lead.email.trim());
   const otherCrmWithEmail = unattached.filter((contact) => contact.email.trim());
   const responseContacts = leads.length > 0 ? leads : contacts;
+  const defaultSendSubject =
+    campaign.message_subject.trim() || `${campaign.name} update`;
+  const emailTemplateOptions = emailAssets.map((asset) => ({
+    id: asset.id,
+    name: asset.name,
+    subject: asset.subject,
+    body: asset.body,
+  }));
 
   return (
     <div className="stack">
@@ -397,8 +415,9 @@ async function CampaignDetail({
             </h2>
             <p className="muted" style={{ marginTop: 0 }}>
               Attach reusable email, SMS, flyer, or custom assets from the{" "}
-              <Link href="/assets">asset library</Link>. Apply copy to fill this
-              campaign&apos;s email fields.
+              <Link href="/assets">asset library</Link>. For email assets, apply
+              copy into this campaign&apos;s defaults, or pick a template in Send
+              email below.
             </p>
             {linkedAssets.length === 0 ? (
               <p className="muted">No assets linked yet.</p>
@@ -420,13 +439,15 @@ async function CampaignDetail({
                       </p>
                     ) : null}
                     <div className="row wrap" style={{ gap: "0.45rem", marginTop: "0.4rem" }}>
-                      <form action={applyAssetToCampaignCopy} autoComplete="off">
-                        <input type="hidden" name="campaign_id" value={campaign.id} />
-                        <input type="hidden" name="asset_id" value={link.asset_id} />
-                        <button className="btn btn-ghost" type="submit" style={{ padding: "0.25rem 0.55rem", fontSize: "0.82rem" }}>
-                          Apply copy
-                        </button>
-                      </form>
+                      {link.asset_type === "email" ? (
+                        <form action={applyAssetToCampaignCopy} autoComplete="off">
+                          <input type="hidden" name="campaign_id" value={campaign.id} />
+                          <input type="hidden" name="asset_id" value={link.asset_id} />
+                          <button className="btn btn-ghost" type="submit" style={{ padding: "0.25rem 0.55rem", fontSize: "0.82rem" }}>
+                            Apply copy to defaults
+                          </button>
+                        </form>
+                      ) : null}
                       <form action={detachAssetFromCampaign} autoComplete="off">
                         <input type="hidden" name="campaign_id" value={campaign.id} />
                         <input type="hidden" name="link_id" value={link.id} />
@@ -533,8 +554,9 @@ async function CampaignDetail({
           Send email
         </h2>
         <p className="muted" style={{ margin: "0 0 1rem", maxWidth: 720 }}>
-          Working channel for MVP. Each successful send increments emails sent on this campaign.
-          Recipient addresses come from client records — not typed freely.
+          Working channel for MVP. Pick an email asset template to prefill subject
+          and body, then send to selected clients. Recipient addresses come from
+          client records — not typed freely.
         </p>
         {emailConfigured ? (
           audienceWithEmail.length === 0 && otherCrmWithEmail.length === 0 ? (
@@ -594,32 +616,11 @@ async function CampaignDetail({
                   </select>
                 </div>
               ) : null}
-              <div className="form-grid">
-                <div className="field" style={{ gridColumn: "1 / -1" }}>
-                  <label htmlFor="campaign_email_subject">Subject</label>
-                  <input
-                    id="campaign_email_subject"
-                    name="subject"
-                    defaultValue={
-                      campaign.message_subject.trim() || `${campaign.name} update`
-                    }
-                    required
-                    autoComplete="off"
-                  />
-                </div>
-                <div className="field" style={{ gridColumn: "1 / -1" }}>
-                  <label htmlFor="campaign_email_body">Message</label>
-                  <textarea
-                    id="campaign_email_body"
-                    name="body"
-                    defaultValue={campaign.message_body}
-                    placeholder="Message for selected clients"
-                    required
-                    rows={4}
-                    autoComplete="off"
-                  />
-                </div>
-              </div>
+              <CampaignEmailFields
+                assets={emailTemplateOptions}
+                defaultSubject={defaultSendSubject}
+                defaultBody={campaign.message_body}
+              />
               <div>
                 <button className="btn" type="submit">
                   Send to selected clients
