@@ -42,6 +42,54 @@ export async function sql<T = Record<string, unknown>>(
   return (await db.query<T>(text, params)).rows;
 }
 
+/**
+ * Idempotent migrations can be marked applied while relations are still
+ * missing (stale PGlite process / interrupted apply). Re-exec when absent.
+ */
+const MIGRATION_SENTINELS: Record<string, Array<[string, string]>> = {
+  "007_campaign_lifecycle.sql": [
+    ["public", "campaign_templates"],
+    ["live", "campaign_responses"],
+    ["sandbox", "campaign_responses"],
+  ],
+  "008_campaign_assets.sql": [
+    ["public", "assets"],
+    ["live", "campaign_assets"],
+    ["sandbox", "campaign_assets"],
+  ],
+  "009_campaign_stages.sql": [
+    ["live", "campaign_stages"],
+    ["sandbox", "campaign_stages"],
+  ],
+};
+
+async function repairMissingRelations(
+  db: PGlite,
+  migrationsDir: string,
+): Promise<void> {
+  for (const [file, tables] of Object.entries(MIGRATION_SENTINELS)) {
+    let missing = false;
+    for (const [schema, name] of tables) {
+      const rows = await db.query(
+        `select 1 as ok from information_schema.tables
+         where table_schema = $1 and table_name = $2`,
+        [schema, name],
+      );
+      if (rows.rows.length === 0) {
+        missing = true;
+        break;
+      }
+    }
+    if (!missing) continue;
+    const migration = await readFile(path.join(migrationsDir, file), "utf8");
+    await db.exec(migration);
+    await db.query(
+      "insert into schema_migrations (name) values ($1) on conflict do nothing",
+      [file],
+    );
+  }
+}
+
 async function applyMigrations(db: PGlite): Promise<void> {
   await db.exec(
     "create table if not exists schema_migrations (name text primary key)",
@@ -62,6 +110,7 @@ async function applyMigrations(db: PGlite): Promise<void> {
       await tx.query("insert into schema_migrations (name) values ($1)", [file]);
     });
   }
+  await repairMissingRelations(db, dir);
 }
 
 async function startLocal(): Promise<PGlite> {

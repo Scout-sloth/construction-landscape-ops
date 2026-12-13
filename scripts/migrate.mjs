@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import pg from "pg";
+import { repairMissingMigrationRelations } from "./migration-integrity.mjs";
 
 const root = process.cwd();
 const migrationsDir = path.join(root, "migrations");
@@ -12,6 +13,10 @@ const files = (await readdir(migrationsDir).catch(() => []))
 if (files.length === 0) {
   console.log("migrate: nothing to do");
   process.exit(0);
+}
+
+async function readMigration(name) {
+  return readFile(path.join(migrationsDir, name), "utf8");
 }
 
 if (url !== "") {
@@ -33,9 +38,7 @@ if (url !== "") {
     for (const file of files.filter((f) => !done.has(f))) {
       await client.query("begin");
       try {
-        await client.query(
-          await readFile(path.join(migrationsDir, file), "utf8"),
-        );
+        await client.query(await readMigration(file));
         await client.query("insert into schema_migrations (name) values ($1)", [
           file,
         ]);
@@ -46,6 +49,12 @@ if (url !== "") {
         throw error;
       }
     }
+    await repairMissingMigrationRelations({
+      query: (text, params = []) => client.query(text, params),
+      exec: (text) => client.query(text),
+      readMigration,
+      log: console.log,
+    });
     console.log("migrate: postgres up to date");
   } finally {
     await client.end();
@@ -64,10 +73,7 @@ if (url !== "") {
       ),
     );
     for (const file of files.filter((f) => !done.has(f))) {
-      const migration = await readFile(
-        path.join(migrationsDir, file),
-        "utf8",
-      );
+      const migration = await readMigration(file);
       await db.transaction(async (tx) => {
         await tx.exec(migration);
         await tx.query("insert into schema_migrations (name) values ($1)", [
@@ -76,6 +82,12 @@ if (url !== "") {
       });
       console.log(`migrate: applied ${file}`);
     }
+    await repairMissingMigrationRelations({
+      query: (text, params = []) => db.query(text, params),
+      exec: (text) => db.exec(text),
+      readMigration,
+      log: console.log,
+    });
     console.log("migrate: pglite up to date");
   } finally {
     await db.close();
