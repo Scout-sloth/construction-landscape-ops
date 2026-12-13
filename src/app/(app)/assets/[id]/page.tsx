@@ -41,7 +41,7 @@ async function AssetDetail({ id }: { id: string }) {
       <PageHeader
         eyebrow={`Assets · ${formatAssetType(asset.asset_type)}`}
         title={asset.name}
-        description="Edit this asset. Campaigns that already linked it keep the link; copy apply happens from campaign setup."
+        description="Edit this asset. Campaigns that already added it keep their scheduled outreach copy until you edit that outreach."
         actions={
           <Link className="btn btn-secondary" href="/assets">
             All assets

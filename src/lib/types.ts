@@ -121,6 +121,25 @@ export type CampaignAsset = {
   asset_body?: string;
 };
 
+/**
+ * Scheduled channel + message for a campaign. Created when an asset
+ * template is added (channel from asset type, copy from asset).
+ */
+export type CampaignOutreach = {
+  id: string;
+  campaign_id: string;
+  asset_id: string | null;
+  channel: string;
+  name: string;
+  subject: string;
+  body: string;
+  scheduled_on: string | null;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+  asset_name?: string | null;
+};
+
 export type CampaignResponse = {
   id: string;
   campaign_id: string;
@@ -234,7 +253,7 @@ export const CAMPAIGN_WORKFLOW_STAGES: {
     key: "channels_messages",
     name: "Select channels + messages",
     sort_order: 2,
-    checklist: "Pick channels and write copy, or apply asset templates",
+    checklist: "Add asset templates as scheduled channel messages",
   },
   {
     key: "begin",

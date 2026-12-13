@@ -61,6 +61,10 @@ const MIGRATION_SENTINELS: Record<string, Array<[string, string]>> = {
     ["live", "campaign_stages"],
     ["sandbox", "campaign_stages"],
   ],
+  "010_campaign_outreaches.sql": [
+    ["live", "campaign_outreaches"],
+    ["sandbox", "campaign_outreaches"],
+  ],
 };
 
 async function repairMissingRelations(

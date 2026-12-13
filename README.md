@@ -22,7 +22,7 @@ Transactional data lives in separate Postgres schemas with mirrored tables:
 
 | Schema | Tables |
 | --- | --- |
-| `live` | `campaigns`, `campaign_stages`, `campaign_responses`, `campaign_assets`, `contacts`, `projects`, `project_stages`, `follow_ups`, `contact_interactions` |
+| `live` | `campaigns`, `campaign_stages`, `campaign_responses`, `campaign_assets`, `campaign_outreaches`, `contacts`, `projects`, `project_stages`, `follow_ups`, `contact_interactions` |
 | `sandbox` | same mirrored set |
 | `public` (shared) | `users`, `workflow_templates`, `workflow_template_stages`, `campaign_templates`, `assets`, `integrations` |
 

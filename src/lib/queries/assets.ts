@@ -1,6 +1,6 @@
 import { envSql, sharedTables, sql } from "../repo";
 import { ensureSeedData } from "../seed";
-import type { Asset, CampaignAsset } from "../types";
+import type { Asset, CampaignAsset, CampaignOutreach } from "../types";
 
 export async function listAssets(assetType?: string) {
   await ensureSeedData();
@@ -59,6 +59,23 @@ export async function listUnlinkedAssets(campaignId: string) {
              where ca.campaign_id = $1 and ca.asset_id = a.id
            )
            order by a.asset_type asc, a.name asc`,
+    params: [campaignId],
+  }));
+}
+
+/** Scheduled channel + message rows for a campaign (from asset templates). */
+export async function listCampaignOutreaches(campaignId: string) {
+  const shared = sharedTables();
+  return envSql<CampaignOutreach>((t) => ({
+    text: `select o.*,
+            a.name as asset_name
+           from ${t.campaign_outreaches} o
+           left join ${shared.assets} a on a.id = o.asset_id
+           where o.campaign_id = $1
+           order by
+             o.scheduled_on asc nulls last,
+             o.sort_order asc,
+             o.created_at asc`,
     params: [campaignId],
   }));
 }

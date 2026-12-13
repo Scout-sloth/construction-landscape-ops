@@ -5,14 +5,25 @@ import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
 import { newId } from "@/lib/db";
 import { envSql, sharedTables, sql } from "@/lib/repo";
+import type { CampaignChannel } from "@/lib/types";
+import { normalizeChannels } from "@/lib/types";
 
 function str(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
 }
 
+function dateOrNull(value: string): string | null {
+  return value || null;
+}
+
 function normalizeAssetType(raw: string): string {
   const value = raw.trim().toLowerCase().replace(/\s+/g, "_");
   return value || "email";
+}
+
+/** Channel for a scheduled outreach comes from the asset type. */
+function channelFromAssetType(assetType: string): string {
+  return normalizeAssetType(assetType);
 }
 
 function parseMetadata(raw: string): Record<string, unknown> {
@@ -27,6 +38,24 @@ function parseMetadata(raw: string): Record<string, unknown> {
     // Ignore invalid JSON; store empty object.
   }
   return {};
+}
+
+async function ensureCampaignChannel(
+  campaignId: string,
+  channel: string,
+): Promise<void> {
+  if (channel !== "email" && channel !== "sms") return;
+  const rows = await envSql<{ channels: CampaignChannel[] | string }>((t) => ({
+    text: `select channels from ${t.campaigns} where id = $1`,
+    params: [campaignId],
+  }));
+  const current = normalizeChannels(rows[0]?.channels);
+  if (current.includes(channel)) return;
+  const next = Array.from(new Set([...current, channel]));
+  await envSql((t) => ({
+    text: `update ${t.campaigns} set channels = $2, updated_at = now() where id = $1`,
+    params: [campaignId, next],
+  }));
 }
 
 export async function createAsset(formData: FormData) {
@@ -107,10 +136,15 @@ export async function deleteAsset(formData: FormData) {
   redirect("/assets");
 }
 
-export async function attachAssetToCampaign(formData: FormData) {
+/**
+ * Add an asset template to a campaign as a scheduleable channel + message.
+ * Channel comes from asset type; subject/body are copied from the asset.
+ */
+export async function addAssetAsScheduledOutreach(formData: FormData) {
   await requireViewer();
   const campaignId = str(formData, "campaign_id");
   const assetId = str(formData, "asset_id");
+  const scheduledOn = dateOrNull(str(formData, "scheduled_on"));
   if (!campaignId || !assetId) {
     throw new Error("Campaign and asset are required");
   }
@@ -122,36 +156,71 @@ export async function attachAssetToCampaign(formData: FormData) {
   if (!campaigns[0]) throw new Error("Campaign not found in this environment");
 
   const shared = sharedTables();
-  const assets = await sql<{ id: string }>(
-    `select id from ${shared.assets} where id = $1`,
+  const assets = await sql<{
+    id: string;
+    name: string;
+    asset_type: string;
+    subject: string;
+    body: string;
+  }>(
+    `select id, name, asset_type, subject, body from ${shared.assets} where id = $1`,
     [assetId],
   );
-  if (!assets[0]) throw new Error("Asset not found");
+  const asset = assets[0];
+  if (!asset) throw new Error("Asset not found");
 
-  const existing = await envSql<{ id: string }>((t) => ({
+  const channel = channelFromAssetType(asset.asset_type);
+
+  const existingLink = await envSql<{ id: string }>((t) => ({
     text: `select id from ${t.campaign_assets}
            where campaign_id = $1 and asset_id = $2`,
     params: [campaignId, assetId],
   }));
-  if (existing[0]) {
-    revalidatePath(`/campaigns/${campaignId}`);
-    return;
+  if (!existingLink[0]) {
+    const maxAssetOrder = await envSql<{ max: number | null }>((t) => ({
+      text: `select max(sort_order)::int as max
+             from ${t.campaign_assets}
+             where campaign_id = $1`,
+      params: [campaignId],
+    }));
+    await envSql((t) => ({
+      text: `insert into ${t.campaign_assets}
+        (id, campaign_id, asset_id, sort_order)
+       values ($1, $2, $3, $4)`,
+      params: [
+        newId(),
+        campaignId,
+        assetId,
+        (maxAssetOrder[0]?.max ?? 0) + 1,
+      ],
+    }));
   }
 
-  const maxOrder = await envSql<{ max: number | null }>((t) => ({
+  const maxOutreachOrder = await envSql<{ max: number | null }>((t) => ({
     text: `select max(sort_order)::int as max
-           from ${t.campaign_assets}
+           from ${t.campaign_outreaches}
            where campaign_id = $1`,
     params: [campaignId],
   }));
-  const sortOrder = (maxOrder[0]?.max ?? 0) + 1;
 
   await envSql((t) => ({
-    text: `insert into ${t.campaign_assets}
-      (id, campaign_id, asset_id, sort_order)
-     values ($1, $2, $3, $4)`,
-    params: [newId(), campaignId, assetId, sortOrder],
+    text: `insert into ${t.campaign_outreaches}
+      (id, campaign_id, asset_id, channel, name, subject, body, scheduled_on, sort_order)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    params: [
+      newId(),
+      campaignId,
+      assetId,
+      channel,
+      asset.name,
+      asset.subject,
+      asset.body,
+      scheduledOn,
+      (maxOutreachOrder[0]?.max ?? 0) + 1,
+    ],
   }));
+
+  await ensureCampaignChannel(campaignId, channel);
 
   revalidatePath("/campaigns");
   revalidatePath(`/campaigns/${campaignId}`);
@@ -159,10 +228,89 @@ export async function attachAssetToCampaign(formData: FormData) {
   revalidatePath(`/assets/${assetId}`);
 }
 
+/** @deprecated Prefer addAssetAsScheduledOutreach. */
+export async function attachAssetToCampaign(formData: FormData) {
+  return addAssetAsScheduledOutreach(formData);
+}
+
+export async function updateCampaignOutreach(formData: FormData) {
+  await requireViewer();
+  const campaignId = str(formData, "campaign_id");
+  const outreachId = str(formData, "outreach_id");
+  if (!campaignId || !outreachId) {
+    throw new Error("Campaign and outreach are required");
+  }
+
+  await envSql((t) => ({
+    text: `update ${t.campaign_outreaches} set
+      scheduled_on = $3,
+      subject = $4,
+      body = $5,
+      updated_at = now()
+     where id = $1 and campaign_id = $2`,
+    params: [
+      outreachId,
+      campaignId,
+      dateOrNull(str(formData, "scheduled_on")),
+      str(formData, "subject"),
+      str(formData, "body"),
+    ],
+  }));
+
+  revalidatePath("/campaigns");
+  revalidatePath(`/campaigns/${campaignId}`);
+}
+
+export async function removeCampaignOutreach(formData: FormData) {
+  await requireViewer();
+  const campaignId = str(formData, "campaign_id");
+  const outreachId = str(formData, "outreach_id");
+
+  const rows = await envSql<{ asset_id: string | null }>((t) => ({
+    text: `select asset_id from ${t.campaign_outreaches}
+           where id = $1 and campaign_id = $2`,
+    params: [outreachId, campaignId],
+  }));
+  const assetId = rows[0]?.asset_id ?? null;
+
+  await envSql((t) => ({
+    text: `delete from ${t.campaign_outreaches}
+           where id = $1 and campaign_id = $2`,
+    params: [outreachId, campaignId],
+  }));
+
+  if (assetId) {
+    const remaining = await envSql<{ id: string }>((t) => ({
+      text: `select id from ${t.campaign_outreaches}
+             where campaign_id = $1 and asset_id = $2
+             limit 1`,
+      params: [campaignId, assetId],
+    }));
+    if (!remaining[0]) {
+      await envSql((t) => ({
+        text: `delete from ${t.campaign_assets}
+               where campaign_id = $1 and asset_id = $2`,
+        params: [campaignId, assetId],
+      }));
+    }
+  }
+
+  revalidatePath("/campaigns");
+  revalidatePath(`/campaigns/${campaignId}`);
+  revalidatePath("/assets");
+}
+
 export async function detachAssetFromCampaign(formData: FormData) {
   await requireViewer();
   const campaignId = str(formData, "campaign_id");
   const linkId = str(formData, "link_id");
+
+  const links = await envSql<{ asset_id: string }>((t) => ({
+    text: `select asset_id from ${t.campaign_assets}
+           where id = $1 and campaign_id = $2`,
+    params: [linkId, campaignId],
+  }));
+  const assetId = links[0]?.asset_id;
 
   await envSql((t) => ({
     text: `delete from ${t.campaign_assets}
@@ -170,12 +318,23 @@ export async function detachAssetFromCampaign(formData: FormData) {
     params: [linkId, campaignId],
   }));
 
+  if (assetId) {
+    await envSql((t) => ({
+      text: `delete from ${t.campaign_outreaches}
+             where campaign_id = $1 and asset_id = $2`,
+      params: [campaignId, assetId],
+    }));
+  }
+
   revalidatePath("/campaigns");
   revalidatePath(`/campaigns/${campaignId}`);
   revalidatePath("/assets");
 }
 
-/** Apply an email asset's subject/body onto the campaign defaults. */
+/**
+ * @deprecated Prefer adding the asset as a scheduled outreach.
+ * Kept so legacy forms still resolve.
+ */
 export async function applyAssetToCampaignCopy(formData: FormData) {
   await requireViewer();
   const campaignId = str(formData, "campaign_id");

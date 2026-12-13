@@ -18,6 +18,10 @@ export const MIGRATION_SENTINELS = {
     ["live", "campaign_stages"],
     ["sandbox", "campaign_stages"],
   ],
+  "010_campaign_outreaches.sql": [
+    ["live", "campaign_outreaches"],
+    ["sandbox", "campaign_outreaches"],
+  ],
 };
 
 /**
