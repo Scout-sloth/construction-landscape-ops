@@ -23,6 +23,24 @@ export async function listCampaigns() {
   }));
 }
 
+/** Working campaigns for the /campaigns landing (excludes completed). */
+export async function listActiveCampaigns() {
+  await ensureSeedData();
+  return envSql<Campaign>((t, environment) => ({
+    text: `select c.*,
+            $1::text as environment,
+            (
+              select count(*)::int
+              from ${t.contacts} ct
+              where ct.campaign_id = c.id
+            ) as lead_count
+     from ${t.campaigns} c
+     where c.status <> 'completed'
+     order by c.updated_at desc`,
+    params: [environment],
+  }));
+}
+
 export async function getCampaign(id: string) {
   await ensureSeedData();
   const rows = await envSql<Campaign>((t, environment) => ({

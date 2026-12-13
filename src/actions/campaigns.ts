@@ -60,7 +60,35 @@ export async function createCampaign(formData: FormData) {
   }));
   revalidatePath("/");
   revalidatePath("/campaigns");
+  revalidatePath("/campaigns/new");
   redirect(`/campaigns/${id}`);
+}
+
+export async function createCampaignTemplate(formData: FormData) {
+  const viewer = await requireViewer();
+  const shared = sharedTables();
+  const id = newId();
+  const name = str(formData, "name") || "Untitled template";
+
+  await sql(
+    `insert into ${shared.campaign_templates}
+      (id, name, channels, budget, notes, message_subject, message_body, created_by)
+     values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      id,
+      name,
+      parseChannels(formData),
+      Number(str(formData, "budget") || 0),
+      str(formData, "notes"),
+      str(formData, "message_subject"),
+      str(formData, "message_body"),
+      viewer.sub,
+    ],
+  );
+
+  revalidatePath("/campaigns");
+  revalidatePath("/campaigns/templates/new");
+  redirect("/campaigns");
 }
 
 export async function updateCampaign(formData: FormData) {
@@ -218,5 +246,6 @@ export async function saveCampaignAsTemplate(formData: FormData) {
   );
 
   revalidatePath("/campaigns");
+  revalidatePath("/campaigns/templates/new");
   revalidatePath(`/campaigns/${campaignId}`);
 }

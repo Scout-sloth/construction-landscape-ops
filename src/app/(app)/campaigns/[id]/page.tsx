@@ -358,7 +358,7 @@ async function CampaignDetail({
               Save as template
             </h2>
             <p className="muted" style={{ marginTop: 0 }}>
-              Keeps channels, budget, notes, and email copy for reuse on /campaigns.
+              Keeps channels, budget, notes, and email copy for reuse from Create campaign template.
             </p>
             <form action={saveCampaignAsTemplate} className="stack" autoComplete="off">
               <input type="hidden" name="campaign_id" value={campaign.id} />
