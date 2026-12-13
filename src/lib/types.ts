@@ -18,6 +18,12 @@ export type FollowUpStatus = "open" | "done";
 export type InteractionType = "call" | "email" | "note" | "meeting";
 export type IntegrationKey = "email" | "sms" | "sharepoint";
 
+/**
+ * Built-in asset kinds. Stored as free text so custom types can be added
+ * without a migration; UI treats unknown values as custom.
+ */
+export type AssetType = "email" | "sms" | "flyer" | (string & {});
+
 export type Contact = {
   id: string;
   name: string;
@@ -67,6 +73,33 @@ export type CampaignTemplate = {
   created_by: string;
   created_at: string;
   updated_at: string;
+};
+
+/** Shared reusable content for campaigns (email copy, SMS, flyer, etc.). */
+export type Asset = {
+  id: string;
+  name: string;
+  asset_type: AssetType;
+  subject: string;
+  body: string;
+  metadata: Record<string, unknown> | string;
+  notes: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
+/** Env-scoped link from a campaign to a shared asset. */
+export type CampaignAsset = {
+  id: string;
+  campaign_id: string;
+  asset_id: string;
+  sort_order: number;
+  created_at: string;
+  asset_name?: string;
+  asset_type?: AssetType;
+  asset_subject?: string;
+  asset_body?: string;
 };
 
 export type CampaignResponse = {
@@ -223,3 +256,38 @@ export const INTERACTION_TYPES: { id: InteractionType; label: string }[] = [
   { id: "note", label: "Note" },
   { id: "meeting", label: "Meeting" },
 ];
+
+/** Built-in asset types shown in the Assets UI. Custom types stay allowed. */
+export const ASSET_TYPE_OPTIONS: { id: string; label: string; hint: string }[] = [
+  { id: "email", label: "Email", hint: "Subject + body for outbound email" },
+  { id: "sms", label: "SMS", hint: "Short text message body" },
+  { id: "flyer", label: "Flyer", hint: "Print / handout copy and notes" },
+];
+
+export const ASSET_TYPE_LABELS: Record<string, string> = Object.fromEntries(
+  ASSET_TYPE_OPTIONS.map((option) => [option.id, option.label]),
+);
+
+export function formatAssetType(assetType: string | null | undefined): string {
+  const key = (assetType ?? "").trim();
+  if (!key) return "Asset";
+  return ASSET_TYPE_LABELS[key] ?? key;
+}
+
+export function parseAssetMetadata(
+  value: Record<string, unknown> | string | null | undefined,
+): Record<string, unknown> {
+  if (value == null) return {};
+  if (typeof value === "object" && !Array.isArray(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}

@@ -13,6 +13,7 @@ export type EnvTables = {
   follow_ups: string;
   contact_interactions: string;
   campaign_responses: string;
+  campaign_assets: string;
 };
 
 const SHARED = {
@@ -20,6 +21,7 @@ const SHARED = {
   workflow_templates: "public.workflow_templates",
   workflow_template_stages: "public.workflow_template_stages",
   campaign_templates: "public.campaign_templates",
+  assets: "public.assets",
   integrations: "public.integrations",
 } as const;
 
@@ -36,6 +38,7 @@ export function tablesFor(environment: AppEnvironment): EnvTables {
     follow_ups: `${environment}.follow_ups`,
     contact_interactions: `${environment}.contact_interactions`,
     campaign_responses: `${environment}.campaign_responses`,
+    campaign_assets: `${environment}.campaign_assets`,
   };
 }
 

@@ -3,6 +3,11 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import {
+  applyAssetToCampaignCopy,
+  attachAssetToCampaign,
+  detachAssetFromCampaign,
+} from "@/actions/assets";
+import {
   attachLeadToCampaign,
   recordCampaignResponse,
   saveCampaignAsTemplate,
@@ -12,6 +17,10 @@ import { sendCampaignEmails } from "@/actions/email";
 import { PageHeader } from "@/components/page-header";
 import { isEmailConfigured } from "@/lib/email";
 import {
+  listCampaignAssets,
+  listUnlinkedAssets,
+} from "@/lib/queries/assets";
+import {
   getCampaign,
   listCampaignLeads,
   listCampaignResponses,
@@ -19,6 +28,7 @@ import {
 import { listContacts } from "@/lib/queries/contacts";
 import {
   CHANNEL_OPTIONS,
+  formatAssetType,
   formatChannels,
   normalizeChannels,
 } from "@/lib/types";
@@ -93,12 +103,15 @@ async function CampaignDetail({
   failed?: string;
 }) {
   await connection();
-  const [campaign, leads, contacts, responses] = await Promise.all([
-    getCampaign(id),
-    listCampaignLeads(id),
-    listContacts(),
-    listCampaignResponses(id),
-  ]);
+  const [campaign, leads, contacts, responses, linkedAssets, availableAssets] =
+    await Promise.all([
+      getCampaign(id),
+      listCampaignLeads(id),
+      listContacts(),
+      listCampaignResponses(id),
+      listCampaignAssets(id),
+      listUnlinkedAssets(id),
+    ]);
   if (!campaign) notFound();
 
   const selectedChannels = new Set(normalizeChannels(campaign.channels));
@@ -376,6 +389,88 @@ async function CampaignDetail({
                 Save as template
               </button>
             </form>
+          </div>
+
+          <div className="panel animate-rise stagger-2" style={{ padding: "1.25rem" }}>
+            <h2 className="h-display" style={{ margin: "0 0 0.5rem", fontSize: "1.25rem" }}>
+              Campaign assets
+            </h2>
+            <p className="muted" style={{ marginTop: 0 }}>
+              Attach reusable email, SMS, flyer, or custom assets from the{" "}
+              <Link href="/assets">asset library</Link>. Apply copy to fill this
+              campaign&apos;s email fields.
+            </p>
+            {linkedAssets.length === 0 ? (
+              <p className="muted">No assets linked yet.</p>
+            ) : (
+              <ul style={{ margin: "0 0 1rem", paddingLeft: "1.1rem" }}>
+                {linkedAssets.map((link) => (
+                  <li key={link.id} style={{ marginBottom: "0.65rem" }}>
+                    <div className="row wrap" style={{ gap: "0.5rem", alignItems: "center" }}>
+                      <Link href={`/assets/${link.asset_id}`}>
+                        {link.asset_name ?? "Asset"}
+                      </Link>
+                      <span className="badge">
+                        {formatAssetType(link.asset_type)}
+                      </span>
+                    </div>
+                    {link.asset_subject ? (
+                      <p className="muted" style={{ margin: "0.2rem 0 0", fontSize: "0.85rem" }}>
+                        {link.asset_subject}
+                      </p>
+                    ) : null}
+                    <div className="row wrap" style={{ gap: "0.45rem", marginTop: "0.4rem" }}>
+                      <form action={applyAssetToCampaignCopy} autoComplete="off">
+                        <input type="hidden" name="campaign_id" value={campaign.id} />
+                        <input type="hidden" name="asset_id" value={link.asset_id} />
+                        <button className="btn btn-ghost" type="submit" style={{ padding: "0.25rem 0.55rem", fontSize: "0.82rem" }}>
+                          Apply copy
+                        </button>
+                      </form>
+                      <form action={detachAssetFromCampaign} autoComplete="off">
+                        <input type="hidden" name="campaign_id" value={campaign.id} />
+                        <input type="hidden" name="link_id" value={link.id} />
+                        <button className="btn btn-ghost" type="submit" style={{ padding: "0.25rem 0.55rem", fontSize: "0.82rem" }}>
+                          Remove
+                        </button>
+                      </form>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {availableAssets.length === 0 ? (
+              <p className="muted" style={{ marginBottom: 0 }}>
+                {linkedAssets.length > 0
+                  ? "All library assets are already linked."
+                  : (
+                    <>
+                      No assets in the library yet.{" "}
+                      <Link href="/assets/new">Create one</Link>.
+                    </>
+                  )}
+              </p>
+            ) : (
+              <form action={attachAssetToCampaign} className="stack" autoComplete="off">
+                <input type="hidden" name="campaign_id" value={campaign.id} />
+                <div className="field">
+                  <label htmlFor="asset_id">Add from library</label>
+                  <select id="asset_id" name="asset_id" required defaultValue="" autoComplete="off">
+                    <option value="" disabled>
+                      Select asset
+                    </option>
+                    {availableAssets.map((asset) => (
+                      <option key={asset.id} value={asset.id}>
+                        {formatAssetType(asset.asset_type)} · {asset.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <button className="btn btn-secondary" type="submit">
+                  Attach asset
+                </button>
+              </form>
+            )}
           </div>
 
           <div className="panel animate-rise stagger-2" style={{ padding: "1.25rem" }}>

@@ -25,9 +25,14 @@ async function CampaignsContent() {
         title="Active campaigns"
         description="Create with name and dates, then finish channels, outreach schedule, and email on the campaign setup screen."
         actions={
-          <Link className="btn btn-secondary" href="/campaigns/templates/new">
-            Create campaign template
-          </Link>
+          <div className="row wrap" style={{ gap: "0.5rem" }}>
+            <Link className="btn btn-secondary" href="/assets">
+              Asset library
+            </Link>
+            <Link className="btn btn-secondary" href="/campaigns/templates/new">
+              Create campaign template
+            </Link>
+          </div>
         }
       />
 
