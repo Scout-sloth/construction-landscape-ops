@@ -39,23 +39,67 @@ async function loadContactRecipient(
   return contacts[0] ?? null;
 }
 
-async function logEmailInteraction(
-  contactId: string,
-  to: string,
+const EMAIL_SNIPPET_MAX = 140;
+
+function bodySnippet(body: string, max = EMAIL_SNIPPET_MAX): string {
+  const compact = body.replace(/\s+/g, " ").trim();
+  if (!compact) return "";
+  if (compact.length <= max) return compact;
+  return `${compact.slice(0, Math.max(1, max - 1)).trimEnd()}…`;
+}
+
+function escapeLikePattern(value: string): string {
+  return value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
+}
+
+function emailInteractionSummary(
   subject: string,
+  body: string,
   messageId: string,
-  createdBy: string,
-) {
+): string {
+  const snippet = bodySnippet(body);
+  const head = subject.trim() || "(no subject)";
+  return snippet
+    ? `Email: ${head} — ${snippet} (id ${messageId})`
+    : `Email: ${head} (id ${messageId})`;
+}
+
+/**
+ * Insert an email interaction for a successful send. Skips when an
+ * interaction for the same provider message id already exists (idempotent).
+ */
+async function logEmailInteraction(input: {
+  contactId: string;
+  subject: string;
+  body: string;
+  messageId: string;
+  createdBy: string;
+}) {
+  const summary = emailInteractionSummary(
+    input.subject,
+    input.body,
+    input.messageId,
+  );
+  const idMarker = `(id ${input.messageId})`;
+
   await envSql((t) => ({
     text: `insert into ${t.contact_interactions}
       (id, contact_id, type, occurred_at, summary, created_by)
-     values ($1,$2,'email',$3,$4,$5)`,
+     select $1, $2, 'email', $3, $4, $5
+     where not exists (
+       select 1
+       from ${t.contact_interactions}
+       where contact_id = $2
+         and type = 'email'
+         and summary like $6 escape '\\'
+     )`,
     params: [
       newId(),
-      contactId,
+      input.contactId,
       new Date().toISOString(),
-      `Sent email to ${to}: ${subject} (id ${messageId})`,
-      createdBy,
+      summary,
+      input.createdBy,
+      `%${escapeLikePattern(idMarker)}`,
     ],
   }));
 }
@@ -78,13 +122,13 @@ async function deliverToContact(input: {
       text: input.body,
       html: textToHtml(input.body),
     });
-    await logEmailInteraction(
-      input.contact.id,
-      to,
-      input.subject,
-      result.id,
-      input.createdBy,
-    );
+    await logEmailInteraction({
+      contactId: input.contact.id,
+      subject: input.subject,
+      body: input.body,
+      messageId: result.id,
+      createdBy: input.createdBy,
+    });
     return { ok: true, messageId: result.id };
   } catch (err) {
     const sendError = err instanceof Error ? err.message : "send_failed";
