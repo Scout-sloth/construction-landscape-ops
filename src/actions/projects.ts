@@ -132,3 +132,44 @@ export async function updateProjectStatus(formData: FormData) {
   revalidatePath("/projects");
   revalidatePath(`/projects/${id}`);
 }
+
+export async function updateProject(formData: FormData) {
+  await requireViewer();
+  const id = str(formData, "id");
+  const contactId = str(formData, "contact_id") || null;
+  const status = str(formData, "status") as ProjectStatus;
+  const name = str(formData, "name") || "Untitled project";
+
+  const project = await envSql<{ id: string }>((t) => ({
+    text: `select id from ${t.projects} where id = $1`,
+    params: [id],
+  }));
+  if (!project[0]) throw new Error("Project not found in this environment");
+
+  if (contactId) {
+    const contact = await envSql<{ id: string }>((t) => ({
+      text: `select id from ${t.contacts} where id = $1`,
+      params: [contactId],
+    }));
+    if (!contact[0]) throw new Error("Contact not found in this environment");
+  }
+
+  await envSql((t) => ({
+    text: `update ${t.projects} set
+      name = $2, contact_id = $3, address = $4, notes = $5, status = $6,
+      updated_at = now()
+     where id = $1`,
+    params: [
+      id,
+      name,
+      contactId,
+      str(formData, "address"),
+      str(formData, "notes"),
+      status,
+    ],
+  }));
+
+  revalidatePath("/");
+  revalidatePath("/projects");
+  revalidatePath(`/projects/${id}`);
+}

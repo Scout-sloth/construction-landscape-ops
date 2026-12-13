@@ -3,10 +3,11 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { completeFollowUp, createFollowUp } from "@/actions/contacts";
-import { advanceProjectStage, updateProjectStatus } from "@/actions/projects";
+import { advanceProjectStage, updateProject } from "@/actions/projects";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { PageHeader } from "@/components/page-header";
 import { formatDate } from "@/lib/format";
+import { listContacts } from "@/lib/queries/contacts";
 import {
   getProject,
   listFollowUpsForProject,
@@ -28,10 +29,11 @@ export default async function ProjectPage({
 
 async function ProjectDetail({ id }: { id: string }) {
   await connection();
-  const [project, stages, followUps] = await Promise.all([
+  const [project, stages, followUps, contacts] = await Promise.all([
     getProject(id),
     listProjectStages(id),
     listFollowUpsForProject(id),
+    listContacts(),
   ]);
   if (!project) notFound();
 
@@ -98,47 +100,86 @@ async function ProjectDetail({ id }: { id: string }) {
             <h2 className="h-display" style={{ margin: "0 0 0.75rem", fontSize: "1.2rem" }}>
               Details
             </h2>
-            <p style={{ margin: "0 0 0.45rem" }}>
-              <strong>Client:</strong>{" "}
+            <p className="muted" style={{ margin: "0 0 1rem", fontSize: "0.9rem" }}>
+              Template: {project.template_name || "Custom workflow"}
               {project.contact_id ? (
-                <Link href={`/crm/${project.contact_id}`}>
-                  {project.contact_name || "View contact"}
-                </Link>
-              ) : (
-                "Unassigned"
-              )}
+                <>
+                  {" · "}
+                  <Link href={`/crm/${project.contact_id}`}>
+                    View client
+                  </Link>
+                </>
+              ) : null}
             </p>
-            <p style={{ margin: "0 0 0.45rem" }}>
-              <strong>Address:</strong> {project.address || "—"}
-            </p>
-            <div style={{ margin: "0 0 1rem" }}>
-              <p style={{ margin: "0 0 0.35rem" }}>
-                <strong>Scope / details</strong>
-              </p>
-              <p className="muted" style={{ margin: 0, whiteSpace: "pre-wrap" }}>
-                {project.notes || "No scope details yet"}
-              </p>
-            </div>
-            <form action={updateProjectStatus} className="row wrap" autoComplete="off">
+            <form action={updateProject} className="stack" autoComplete="off">
               <input type="hidden" name="id" value={project.id} />
-              <select
-                name="status"
-                defaultValue={project.status}
-                autoComplete="off"
-                style={{
-                  borderRadius: 12,
-                  border: "1px solid var(--line)",
-                  padding: "0.55rem 0.75rem",
-                  background: "white",
-                }}
-              >
-                <option value="active">Active</option>
-                <option value="on_hold">On hold</option>
-                <option value="completed">Completed</option>
-              </select>
-              <button className="btn btn-secondary" type="submit">
-                Update status
-              </button>
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="name">Project name</label>
+                  <input
+                    id="name"
+                    name="name"
+                    defaultValue={project.name}
+                    required
+                    autoComplete="off"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="address">Address</label>
+                  <input
+                    id="address"
+                    name="address"
+                    defaultValue={project.address}
+                    placeholder="Site address"
+                    autoComplete="off"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="contact_id">Client / lead</label>
+                  <select
+                    id="contact_id"
+                    name="contact_id"
+                    defaultValue={project.contact_id ?? ""}
+                    autoComplete="off"
+                  >
+                    <option value="">Unassigned</option>
+                    {contacts.map((contact) => (
+                      <option key={contact.id} value={contact.id}>
+                        {contact.name}
+                        {contact.company ? ` · ${contact.company}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="status">Status</label>
+                  <select
+                    id="status"
+                    name="status"
+                    defaultValue={project.status}
+                    autoComplete="off"
+                  >
+                    <option value="active">Active</option>
+                    <option value="on_hold">On hold</option>
+                    <option value="completed">Completed</option>
+                  </select>
+                </div>
+              </div>
+              <div className="field">
+                <label htmlFor="notes">Scope / details</label>
+                <textarea
+                  id="notes"
+                  name="notes"
+                  defaultValue={project.notes}
+                  placeholder="Scope summary"
+                  autoComplete="off"
+                />
+              </div>
+              <div>
+                <button className="btn" type="submit">
+                  Save changes
+                </button>
+              </div>
             </form>
           </div>
 
