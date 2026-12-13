@@ -23,7 +23,7 @@ async function NewCampaignTemplateContent() {
       <PageHeader
         eyebrow="Campaigns · Template"
         title="Create campaign template"
-        description="Save reusable channel mix, budget, notes, and email copy. You can also save a template from any campaign setup page."
+        description="Save reusable channel mix, budget, notes, and email copy. Apply when defining a campaign (stage 1), or save from any campaign page."
         actions={
           <Link className="btn btn-secondary" href="/campaigns">
             Back to campaigns
@@ -129,7 +129,7 @@ async function NewCampaignTemplateContent() {
           Saved templates
         </h2>
         <p className="muted" style={{ marginTop: 0 }}>
-          Templates already on file. Create campaigns from the campaigns list, then apply copy on setup.
+          Templates already on file. Pick one when creating a campaign, or apply on the Define stage.
         </p>
         {templates.length === 0 ? (
           <p className="muted" style={{ marginBottom: 0 }}>

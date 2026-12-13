@@ -12,7 +12,7 @@ Admin workspace for construction and landscaping operations: CRM pipeline, reusa
 
 - **CRM** — contacts, pipeline stages, follow-ups, convert to project
 - **Projects** — construction & landscaping stage templates, advance to completion
-- **Campaigns** — multi-channel outreach (email live; SMS reserved), begin/schedule/end dates, response metrics, reusable templates
+- **Campaigns** — staged workflow (define → channels/messages → begin → track → conclude), email outreach, response metrics, templates + assets
 - **Exports** — CSV download for clients (+ interactions), projects, and campaigns (session environment only)
 - **Integrations** — Resend email (env-configured), SMS/SharePoint stubs
 
@@ -22,9 +22,9 @@ Transactional data lives in separate Postgres schemas with mirrored tables:
 
 | Schema | Tables |
 | --- | --- |
-| `live` | `campaigns`, `campaign_responses`, `contacts`, `projects`, `project_stages`, `follow_ups`, `contact_interactions` |
+| `live` | `campaigns`, `campaign_stages`, `campaign_responses`, `campaign_assets`, `contacts`, `projects`, `project_stages`, `follow_ups`, `contact_interactions` |
 | `sandbox` | same mirrored set |
-| `public` (shared) | `users`, `workflow_templates`, `workflow_template_stages`, `campaign_templates`, `integrations` |
+| `public` (shared) | `users`, `workflow_templates`, `workflow_template_stages`, `campaign_templates`, `assets`, `integrations` |
 
 App queries go through `src/lib/repo.ts` (`envSql` / `tablesFor`) so the same code path targets the active environment’s schema. Owner accounts are locked to **live**; Dev accounts to **sandbox**.
 

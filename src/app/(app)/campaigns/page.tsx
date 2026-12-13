@@ -3,7 +3,10 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { createCampaign } from "@/actions/campaigns";
 import { PageHeader } from "@/components/page-header";
-import { listActiveCampaigns } from "@/lib/queries/campaigns";
+import {
+  listActiveCampaigns,
+  listCampaignTemplates,
+} from "@/lib/queries/campaigns";
 import { formatChannels } from "@/lib/types";
 
 export default function CampaignsPage() {
@@ -16,14 +19,17 @@ export default function CampaignsPage() {
 
 async function CampaignsContent() {
   await connection();
-  const campaigns = await listActiveCampaigns();
+  const [campaigns, templates] = await Promise.all([
+    listActiveCampaigns(),
+    listCampaignTemplates(),
+  ]);
 
   return (
     <div className="stack">
       <PageHeader
         eyebrow="Campaigns"
         title="Active campaigns"
-        description="Create with name and dates, then finish channels, outreach schedule, and email on the campaign setup screen."
+        description="Staged workflow: define → channels & messages → begin → track → conclude. Mirror of project stage timelines."
         actions={
           <div className="row wrap" style={{ gap: "0.5rem" }}>
             <Link className="btn btn-secondary" href="/assets">
@@ -41,13 +47,30 @@ async function CampaignsContent() {
           New campaign
         </h2>
         <p className="muted" style={{ margin: "0 0 1rem" }}>
-          Step 1 of 2 — general info only. After create you&apos;ll set channels, outreach schedule, and email.
+          Stage 1 — define from scratch or apply a saved campaign template. Channels and
+          messages come next on the campaign timeline.
         </p>
         <form action={createCampaign} className="stack" autoComplete="off">
           <div className="form-grid">
             <div className="field" style={{ gridColumn: "1 / -1" }}>
               <label htmlFor="name">Campaign name</label>
-              <input id="name" name="name" required placeholder="Spring patio push" autoComplete="off" />
+              <input
+                id="name"
+                name="name"
+                placeholder="Spring patio push"
+                autoComplete="off"
+              />
+            </div>
+            <div className="field" style={{ gridColumn: "1 / -1" }}>
+              <label htmlFor="template_id">Start from template (optional)</label>
+              <select id="template_id" name="template_id" defaultValue="" autoComplete="off">
+                <option value="">Blank campaign</option>
+                {templates.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.name} · {formatChannels(template.channels)}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="field">
               <label htmlFor="start_date">Start date</label>
@@ -60,7 +83,7 @@ async function CampaignsContent() {
           </div>
           <div>
             <button className="btn" type="submit">
-              Create and continue setup
+              Create campaign
             </button>
           </div>
         </form>
@@ -81,8 +104,8 @@ async function CampaignsContent() {
             <thead>
               <tr>
                 <th>Name</th>
+                <th>Active stage</th>
                 <th>Channels</th>
-                <th>Lifecycle</th>
                 <th>Status</th>
                 <th>Sent</th>
                 <th>Responses</th>
@@ -95,14 +118,8 @@ async function CampaignsContent() {
                   <td>
                     <Link href={`/campaigns/${campaign.id}`}>{campaign.name}</Link>
                   </td>
+                  <td>{campaign.active_stage || "—"}</td>
                   <td>{formatChannels(campaign.channels)}</td>
-                  <td className="muted" style={{ fontSize: "0.88rem" }}>
-                    {campaign.start_date || "—"}
-                    {" → "}
-                    {campaign.outreach_scheduled_on || "sched. —"}
-                    {" → "}
-                    {campaign.end_date || "—"}
-                  </td>
                   <td>
                     <span className="badge">{campaign.status}</span>
                   </td>

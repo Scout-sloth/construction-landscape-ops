@@ -11,6 +11,12 @@ export type PipelineStage =
 /** Outreach channels. Email is the working MVP channel; SMS reserved for later. */
 export type CampaignChannel = "email" | "sms";
 export type CampaignStatus = "draft" | "active" | "paused" | "completed";
+export type CampaignStageKey =
+  | "define"
+  | "channels_messages"
+  | "begin"
+  | "track"
+  | "conclude";
 export type ProjectStatus = "active" | "on_hold" | "completed";
 export type StageStatus = "pending" | "active" | "done";
 export type Trade = "construction" | "landscaping";
@@ -60,6 +66,19 @@ export type Campaign = {
   created_at: string;
   updated_at: string;
   lead_count?: number;
+  active_stage?: string | null;
+  active_stage_key?: CampaignStageKey | null;
+};
+
+export type CampaignStage = {
+  id: string;
+  campaign_id: string;
+  stage_key: CampaignStageKey;
+  name: string;
+  sort_order: number;
+  status: StageStatus;
+  checklist: string;
+  completed_at: string | null;
 };
 
 export type CampaignTemplate = {
@@ -196,6 +215,45 @@ export const PIPELINE_STAGES: { id: PipelineStage; label: string }[] = [
   { id: "estimate", label: "Estimate" },
   { id: "won", label: "Won" },
   { id: "lost", label: "Lost" },
+];
+
+/** Fixed campaign lifecycle stages (mirrors project stage rail UX). */
+export const CAMPAIGN_WORKFLOW_STAGES: {
+  key: CampaignStageKey;
+  name: string;
+  sort_order: number;
+  checklist: string;
+}[] = [
+  {
+    key: "define",
+    name: "Define campaign",
+    sort_order: 1,
+    checklist: "Name, dates, notes — blank or from a campaign template",
+  },
+  {
+    key: "channels_messages",
+    name: "Select channels + messages",
+    sort_order: 2,
+    checklist: "Pick channels and write copy, or apply asset templates",
+  },
+  {
+    key: "begin",
+    name: "Begin campaign",
+    sort_order: 3,
+    checklist: "Activate outreach and lock the start of the run",
+  },
+  {
+    key: "track",
+    name: "Track progress",
+    sort_order: 4,
+    checklist: "Communications sent and responses logged",
+  },
+  {
+    key: "conclude",
+    name: "Conclude campaign",
+    sort_order: 5,
+    checklist: "Review success metrics and close the campaign",
+  },
 ];
 
 export const CHANNEL_LABELS: Record<CampaignChannel, string> = {
