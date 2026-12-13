@@ -253,7 +253,7 @@ export const CAMPAIGN_WORKFLOW_STAGES: {
     key: "channels_messages",
     name: "Select channels + messages",
     sort_order: 2,
-    checklist: "Add asset templates as scheduled channel messages",
+    checklist: "Pick channels and schedule preexisting asset messages",
   },
   {
     key: "begin",

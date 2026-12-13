@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
 import { newId } from "@/lib/db";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
-import { envSql } from "@/lib/repo";
+import { envSql, sharedTables, sql } from "@/lib/repo";
 
 function str(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
@@ -190,8 +190,7 @@ export async function sendCampaignEmails(formData: FormData) {
     redirect(`/campaigns/${campaignId}?email=error&reason=not_configured`);
   }
 
-  const subject = str(formData, "subject");
-  const body = str(formData, "body");
+  const assetId = str(formData, "email_asset_id");
   const contactIds = formData
     .getAll("contact_ids")
     .map((value) => String(value).trim())
@@ -200,6 +199,21 @@ export async function sendCampaignEmails(formData: FormData) {
   if (contactIds.length === 0) {
     redirect(`/campaigns/${campaignId}?email=error&reason=missing_clients`);
   }
+  if (!assetId) {
+    redirect(`/campaigns/${campaignId}?email=error&reason=missing_fields`);
+  }
+
+  const shared = sharedTables();
+  const assets = await sql<{ subject: string; body: string; asset_type: string }>(
+    `select subject, body, asset_type from ${shared.assets} where id = $1`,
+    [assetId],
+  );
+  const asset = assets[0];
+  if (!asset || asset.asset_type !== "email") {
+    redirect(`/campaigns/${campaignId}?email=error&reason=missing_fields`);
+  }
+  const subject = asset.subject.trim();
+  const body = asset.body.trim();
   if (!subject || !body) {
     redirect(`/campaigns/${campaignId}?email=error&reason=missing_fields`);
   }

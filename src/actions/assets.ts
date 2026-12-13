@@ -241,19 +241,16 @@ export async function updateCampaignOutreach(formData: FormData) {
     throw new Error("Campaign and outreach are required");
   }
 
+  // Copy stays locked to the source asset; campaigns only change the send date.
   await envSql((t) => ({
     text: `update ${t.campaign_outreaches} set
       scheduled_on = $3,
-      subject = $4,
-      body = $5,
       updated_at = now()
      where id = $1 and campaign_id = $2`,
     params: [
       outreachId,
       campaignId,
       dateOrNull(str(formData, "scheduled_on")),
-      str(formData, "subject"),
-      str(formData, "body"),
     ],
   }));
 

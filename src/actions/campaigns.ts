@@ -207,20 +207,17 @@ export async function applyCampaignTemplate(formData: FormData) {
 export async function updateCampaignChannels(formData: FormData) {
   await requireViewer();
   const id = str(formData, "id");
+  // Channel messages come from assets only — do not accept custom subject/body here.
   await envSql((t) => ({
     text: `update ${t.campaigns} set
       channels = $2,
       outreach_scheduled_on = $3,
-      message_subject = $4,
-      message_body = $5,
       updated_at = now()
      where id = $1`,
     params: [
       id,
       parseChannels(formData),
       dateOrNull(str(formData, "outreach_scheduled_on")),
-      str(formData, "message_subject"),
-      str(formData, "message_body"),
     ],
   }));
   revalidateCampaign(id);

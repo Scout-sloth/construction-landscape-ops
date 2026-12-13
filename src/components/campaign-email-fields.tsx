@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import Link from "next/link";
 
 export type EmailAssetOption = {
   id: string;
@@ -11,96 +12,74 @@ export type EmailAssetOption = {
 
 type Props = {
   assets: EmailAssetOption[];
-  defaultSubject: string;
-  defaultBody: string;
 };
 
 /**
- * Campaign send form fields: pick an email asset template to prefill
- * subject/body. Recipients stay outside this component (client records).
+ * Campaign send: choose an email asset only. Copy is read-only from the asset.
  */
-export function CampaignEmailFields({
-  assets,
-  defaultSubject,
-  defaultBody,
-}: Props) {
-  const [selectedId, setSelectedId] = useState("");
-  const [subject, setSubject] = useState(defaultSubject);
-  const [body, setBody] = useState(defaultBody);
+export function CampaignEmailFields({ assets }: Props) {
+  const [selectedId, setSelectedId] = useState(assets[0]?.id ?? "");
 
-  function onTemplateChange(assetId: string) {
-    setSelectedId(assetId);
-    if (!assetId) {
-      setSubject(defaultSubject);
-      setBody(defaultBody);
-      return;
-    }
-    const asset = assets.find((item) => item.id === assetId);
-    if (!asset) return;
-    setSubject(asset.subject.trim() || defaultSubject);
-    setBody(asset.body.trim() || defaultBody);
+  const selected = useMemo(
+    () => assets.find((asset) => asset.id === selectedId) ?? null,
+    [assets, selectedId],
+  );
+
+  if (assets.length === 0) {
+    return (
+      <p className="muted" style={{ margin: 0 }}>
+        No email assets yet.{" "}
+        <Link href="/assets/new">Create an email asset</Link>, then send from
+        here. Custom messages are not allowed on campaigns.
+      </p>
+    );
   }
 
   return (
     <>
       <div className="field">
-        <label htmlFor="email_asset_id">Email template</label>
-        {assets.length === 0 ? (
-          <p className="muted" style={{ margin: "0.35rem 0 0" }}>
-            No email assets yet. Create one under Assets, then pick it here to
-            prefill subject and body.
-          </p>
-        ) : (
-          <select
-            id="email_asset_id"
-            name="email_asset_id"
-            value={selectedId}
-            onChange={(event) => onTemplateChange(event.target.value)}
-            autoComplete="off"
-          >
-            <option value="">
-              Campaign default
-              {defaultSubject.trim() ? ` · ${defaultSubject.trim()}` : ""}
+        <label htmlFor="email_asset_id">Email asset</label>
+        <select
+          id="email_asset_id"
+          name="email_asset_id"
+          value={selectedId}
+          onChange={(event) => setSelectedId(event.target.value)}
+          required
+          autoComplete="off"
+        >
+          {assets.map((asset) => (
+            <option key={asset.id} value={asset.id}>
+              {asset.name}
+              {asset.subject.trim() ? ` · ${asset.subject.trim()}` : ""}
             </option>
-            {assets.map((asset) => (
-              <option key={asset.id} value={asset.id}>
-                {asset.name}
-                {asset.subject.trim() ? ` · ${asset.subject.trim()}` : ""}
-              </option>
-            ))}
-          </select>
-        )}
+          ))}
+        </select>
         <p className="muted" style={{ margin: "0.35rem 0 0", fontSize: "0.82rem" }}>
-          Choosing a template fills subject and message below. You can still
-          edit before sending. Recipients stay the selected clients.
+          Subject and body come from the asset library. Edit copy under Assets.
         </p>
       </div>
-      <div className="form-grid">
-        <div className="field" style={{ gridColumn: "1 / -1" }}>
-          <label htmlFor="campaign_email_subject">Subject</label>
-          <input
-            id="campaign_email_subject"
-            name="subject"
-            value={subject}
-            onChange={(event) => setSubject(event.target.value)}
-            required
-            autoComplete="off"
-          />
+      {selected ? (
+        <div
+          className="stack"
+          style={{
+            gap: "0.55rem",
+            padding: "0.85rem 1rem",
+            border: "1px solid var(--line)",
+            borderRadius: "12px",
+            background: "rgba(255,255,255,0.45)",
+          }}
+        >
+          <p className="eyebrow" style={{ margin: 0 }}>
+            Preview · {selected.name}
+          </p>
+          <p style={{ margin: 0, fontWeight: 600 }}>
+            {selected.subject.trim() || "— no subject —"}
+          </p>
+          <p className="muted" style={{ margin: 0, whiteSpace: "pre-wrap" }}>
+            {selected.body.trim() || "— no body —"}
+          </p>
         </div>
-        <div className="field" style={{ gridColumn: "1 / -1" }}>
-          <label htmlFor="campaign_email_body">Message</label>
-          <textarea
-            id="campaign_email_body"
-            name="body"
-            value={body}
-            onChange={(event) => setBody(event.target.value)}
-            placeholder="Message for selected clients"
-            required
-            rows={4}
-            autoComplete="off"
-          />
-        </div>
-      </div>
+      ) : null}
     </>
   );
 }

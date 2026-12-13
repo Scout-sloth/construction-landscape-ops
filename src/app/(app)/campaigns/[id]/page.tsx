@@ -18,6 +18,7 @@ import {
 } from "@/actions/campaigns";
 import { sendCampaignEmails } from "@/actions/email";
 import { CampaignEmailFields } from "@/components/campaign-email-fields";
+import { CampaignOutreachCalendar } from "@/components/campaign-outreach-calendar";
 import { PageHeader } from "@/components/page-header";
 import { isEmailConfigured } from "@/lib/email";
 import {
@@ -160,14 +161,22 @@ async function CampaignDetail({
   const audienceWithEmail = leads.filter((lead) => lead.email.trim());
   const otherCrmWithEmail = unattached.filter((contact) => contact.email.trim());
   const responseContacts = leads.length > 0 ? leads : contacts;
-  const defaultSendSubject =
-    campaign.message_subject.trim() || `${campaign.name} update`;
   const emailTemplateOptions = emailAssets.map((asset) => ({
     id: asset.id,
     name: asset.name,
     subject: asset.subject,
     body: asset.body,
   }));
+  const calendarItems = outreaches.map((outreach) => ({
+    id: outreach.id,
+    name: outreach.name || outreach.asset_name || "Outreach",
+    channel: outreach.channel,
+    scheduled_on: outreach.scheduled_on,
+  }));
+  const calendarSeed =
+    outreaches.find((item) => item.scheduled_on)?.scheduled_on ??
+    campaign.outreach_scheduled_on ??
+    campaign.start_date;
 
   const activeStage =
     stages.find((stage) => stage.status === "active") ?? null;
@@ -335,7 +344,8 @@ async function CampaignDetail({
                 Or apply a campaign template
               </h3>
               <p className="muted" style={{ margin: 0 }}>
-                Fills channels, budget, notes, and email copy. Keeps this campaign&apos;s name.
+                Fills channels, budget, and notes. Keeps this campaign&apos;s name.
+                Channel messages still come from assets.
               </p>
               <div className="field">
                 <label htmlFor="template_id">Template</label>
@@ -362,146 +372,136 @@ async function CampaignDetail({
 
       {(activeKey === "channels_messages" ||
         stages.some((s) => s.stage_key === "channels_messages" && s.status !== "pending")) && (
-        <section
-          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}
-        >
-          <div className="panel animate-rise" style={{ padding: "1.25rem" }}>
-            <h2 className="h-display" style={{ margin: "0 0 0.5rem", fontSize: "1.25rem" }}>
-              2 · Channels + messages
-            </h2>
-            <p className="muted" style={{ margin: "0 0 1rem" }}>
-              Campaign-wide defaults. Add asset templates on the right as scheduleable
-              channel messages.
-            </p>
-            <form action={updateCampaignChannels} className="stack" autoComplete="off">
-              <input type="hidden" name="id" value={campaign.id} />
-              <div className="field">
-                <span style={{ fontSize: "0.82rem", fontWeight: 600 }}>Channels</span>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.85rem", marginTop: "0.35rem" }}>
-                  {CHANNEL_OPTIONS.map((option) => (
-                    <label
-                      key={option.id}
-                      style={{
-                        display: "flex",
-                        gap: "0.4rem",
-                        alignItems: "center",
-                        opacity: option.available ? 1 : 0.55,
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        name="channels"
-                        value={option.id}
-                        defaultChecked={selectedChannels.has(option.id) || option.id === "email"}
-                        disabled={!option.available}
-                      />
-                      <span>{option.label}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-              <div className="field">
-                <label htmlFor="outreach_scheduled_on">Default outreach date</label>
-                <input
-                  id="outreach_scheduled_on"
-                  name="outreach_scheduled_on"
-                  type="date"
-                  defaultValue={campaign.outreach_scheduled_on ?? ""}
-                  autoComplete="off"
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="message_subject">Default email subject</label>
-                <input
-                  id="message_subject"
-                  name="message_subject"
-                  defaultValue={campaign.message_subject}
-                  autoComplete="off"
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="message_body">Default email body</label>
-                <textarea
-                  id="message_body"
-                  name="message_body"
-                  defaultValue={campaign.message_body}
-                  rows={4}
-                  autoComplete="off"
-                />
-              </div>
-              <div>
-                <button className="btn" type="submit">
-                  Save channels &amp; messages
-                </button>
-              </div>
-            </form>
-          </div>
-
-          <div className="panel animate-rise stagger-1" style={{ padding: "1.25rem" }}>
-            <h2 className="h-display" style={{ margin: "0 0 0.5rem", fontSize: "1.25rem" }}>
-              Scheduled outreaches
-            </h2>
-            <p className="muted" style={{ marginTop: 0 }}>
-              Add from the{" "}
-              <Link href="/assets">asset library</Link>. Each asset becomes a channel
-              message (channel from type, copy from the asset) you can schedule.
-            </p>
-            {outreaches.length === 0 ? (
-              <p className="muted">No scheduled outreaches yet.</p>
-            ) : (
-              <div className="stack" style={{ gap: "0.85rem", marginBottom: "1rem" }}>
-                {outreaches.map((outreach) => (
-                  <OutreachEditor
-                    key={outreach.id}
-                    campaignId={campaign.id}
-                    outreach={outreach}
-                  />
-                ))}
-              </div>
-            )}
-            {availableAssets.length === 0 ? (
-              <p className="muted" style={{ marginBottom: 0 }}>
-                {outreaches.length > 0 ? (
-                  "All library assets are already added. Create another in the library to schedule more."
-                ) : (
-                  <>
-                    No assets yet. <Link href="/assets/new">Create one</Link>.
-                  </>
-                )}
+        <div className="stack" style={{ gap: "1rem" }}>
+          <section
+            className="responsive-2"
+            style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}
+          >
+            <div className="panel animate-rise" style={{ padding: "1.25rem" }}>
+              <h2 className="h-display" style={{ margin: "0 0 0.5rem", fontSize: "1.25rem" }}>
+                2 · Channels + messages
+              </h2>
+              <p className="muted" style={{ margin: "0 0 1rem" }}>
+                Pick channels here. Message copy comes only from the{" "}
+                <Link href="/assets">asset library</Link> — no custom campaign messages.
               </p>
-            ) : (
-              <form action={addAssetAsScheduledOutreach} className="stack" autoComplete="off">
-                <input type="hidden" name="campaign_id" value={campaign.id} />
+              <form action={updateCampaignChannels} className="stack" autoComplete="off">
+                <input type="hidden" name="id" value={campaign.id} />
                 <div className="field">
-                  <label htmlFor="asset_id">Add asset as outreach</label>
-                  <select id="asset_id" name="asset_id" required defaultValue="" autoComplete="off">
-                    <option value="" disabled>
-                      Select asset
-                    </option>
-                    {availableAssets.map((asset) => (
-                      <option key={asset.id} value={asset.id}>
-                        {formatAssetType(asset.asset_type)} · {asset.name}
-                      </option>
+                  <span style={{ fontSize: "0.82rem", fontWeight: 600 }}>Channels</span>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.85rem", marginTop: "0.35rem" }}>
+                    {CHANNEL_OPTIONS.map((option) => (
+                      <label
+                        key={option.id}
+                        style={{
+                          display: "flex",
+                          gap: "0.4rem",
+                          alignItems: "center",
+                          opacity: option.available ? 1 : 0.55,
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          name="channels"
+                          value={option.id}
+                          defaultChecked={selectedChannels.has(option.id) || option.id === "email"}
+                          disabled={!option.available}
+                        />
+                        <span>{option.label}</span>
+                      </label>
                     ))}
-                  </select>
+                  </div>
                 </div>
                 <div className="field">
-                  <label htmlFor="scheduled_on">Schedule for</label>
+                  <label htmlFor="outreach_scheduled_on">Default outreach date</label>
                   <input
-                    id="scheduled_on"
-                    name="scheduled_on"
+                    id="outreach_scheduled_on"
+                    name="outreach_scheduled_on"
                     type="date"
                     defaultValue={campaign.outreach_scheduled_on ?? ""}
                     autoComplete="off"
                   />
                 </div>
-                <button className="btn btn-secondary" type="submit">
-                  Add as scheduled outreach
-                </button>
+                <div>
+                  <button className="btn" type="submit">
+                    Save channels
+                  </button>
+                </div>
               </form>
-            )}
-          </div>
-        </section>
+            </div>
+
+            <div className="panel animate-rise stagger-1" style={{ padding: "1.25rem" }}>
+              <h2 className="h-display" style={{ margin: "0 0 0.5rem", fontSize: "1.25rem" }}>
+                Scheduled outreaches
+              </h2>
+              <p className="muted" style={{ marginTop: 0 }}>
+                Select a preexisting asset. Channel and copy stay locked to that asset;
+                only the send date is editable here.
+              </p>
+              {outreaches.length === 0 ? (
+                <p className="muted">No scheduled outreaches yet.</p>
+              ) : (
+                <div className="stack" style={{ gap: "0.85rem", marginBottom: "1rem" }}>
+                  {outreaches.map((outreach) => (
+                    <OutreachEditor
+                      key={outreach.id}
+                      campaignId={campaign.id}
+                      outreach={outreach}
+                    />
+                  ))}
+                </div>
+              )}
+              {availableAssets.length === 0 ? (
+                <p className="muted" style={{ marginBottom: 0 }}>
+                  {outreaches.length > 0 ? (
+                    "All library assets are already added. Create another in the library to schedule more."
+                  ) : (
+                    <>
+                      No assets yet. <Link href="/assets/new">Create one</Link>.
+                    </>
+                  )}
+                </p>
+              ) : (
+                <form action={addAssetAsScheduledOutreach} className="stack" autoComplete="off">
+                  <input type="hidden" name="campaign_id" value={campaign.id} />
+                  <div className="field">
+                    <label htmlFor="asset_id">Add asset as outreach</label>
+                    <select id="asset_id" name="asset_id" required defaultValue="" autoComplete="off">
+                      <option value="" disabled>
+                        Select asset
+                      </option>
+                      {availableAssets.map((asset) => (
+                        <option key={asset.id} value={asset.id}>
+                          {formatAssetType(asset.asset_type)} · {asset.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="scheduled_on">Schedule for</label>
+                    <input
+                      id="scheduled_on"
+                      name="scheduled_on"
+                      type="date"
+                      defaultValue={campaign.outreach_scheduled_on ?? ""}
+                      autoComplete="off"
+                    />
+                  </div>
+                  <button className="btn btn-secondary" type="submit">
+                    Add as scheduled outreach
+                  </button>
+                </form>
+              )}
+            </div>
+          </section>
+
+          <section className="panel animate-rise stagger-2" style={{ padding: "1.25rem" }}>
+            <CampaignOutreachCalendar
+              outreaches={calendarItems}
+              initialMonth={calendarSeed}
+            />
+          </section>
+        </div>
       )}
 
       {(activeKey === "begin" ||
@@ -519,10 +519,6 @@ async function CampaignDetail({
               Channels: <strong>{formatChannels(campaign.channels)}</strong>
             </li>
             <li>
-              Subject:{" "}
-              <strong>{campaign.message_subject.trim() || "— not set —"}</strong>
-            </li>
-            <li>
               Scheduled outreaches:{" "}
               <strong>
                 {outreaches.length === 0
@@ -530,9 +526,9 @@ async function CampaignDetail({
                   : `${outreaches.length} · ${outreaches
                       .map(
                         (item) =>
-                          `${formatAssetType(item.channel)}${
-                            item.scheduled_on ? ` ${item.scheduled_on}` : ""
-                          }`,
+                          `${formatAssetType(item.channel)} · ${
+                            item.name || item.asset_name || "asset"
+                          }${item.scheduled_on ? ` ${item.scheduled_on}` : ""}`,
                       )
                       .join(", ")}`}
               </strong>
@@ -712,8 +708,8 @@ async function CampaignDetail({
                 Send email
               </h2>
               <p className="muted" style={{ margin: "0 0 1rem", maxWidth: 720 }}>
-                Working channel for MVP. Pick an email asset template to prefill subject
-                and body. Recipient addresses come from client records.
+                Working channel for MVP. Choose an email asset — subject and body are
+                taken from that asset only. Recipient addresses come from client records.
               </p>
               {emailConfigured ? (
                 audienceWithEmail.length === 0 && otherCrmWithEmail.length === 0 ? (
@@ -780,16 +776,14 @@ async function CampaignDetail({
                         </select>
                       </div>
                     ) : null}
-                    <CampaignEmailFields
-                      assets={emailTemplateOptions}
-                      defaultSubject={defaultSendSubject}
-                      defaultBody={campaign.message_body}
-                    />
-                    <div>
-                      <button className="btn" type="submit">
-                        Send to selected clients
-                      </button>
-                    </div>
+                    <CampaignEmailFields assets={emailTemplateOptions} />
+                    {emailTemplateOptions.length > 0 ? (
+                      <div>
+                        <button className="btn" type="submit">
+                          Send to selected clients
+                        </button>
+                      </div>
+                    ) : null}
                   </form>
                 )
               ) : (
@@ -853,7 +847,7 @@ async function CampaignDetail({
           Save as template
         </h2>
         <p className="muted" style={{ marginTop: 0 }}>
-          Keeps channels, budget, notes, and email copy for reuse when defining a new campaign.
+          Keeps channels, budget, and notes for reuse when defining a new campaign.
         </p>
         <form action={saveCampaignAsTemplate} className="stack" autoComplete="off">
           <input type="hidden" name="campaign_id" value={campaign.id} />
@@ -941,15 +935,35 @@ function OutreachEditor({
         <span className="badge">{formatAssetType(outreach.channel)}</span>
         {outreach.asset_id ? (
           <Link href={`/assets/${outreach.asset_id}`} className="muted" style={{ fontSize: "0.85rem" }}>
-            Source asset
+            Edit asset
           </Link>
         ) : null}
       </div>
+      {outreach.channel === "email" && outreach.subject.trim() ? (
+        <p style={{ margin: "0 0 0.35rem", fontSize: "0.9rem" }}>
+          <span className="muted">Subject · </span>
+          {outreach.subject}
+        </p>
+      ) : null}
+      {outreach.body.trim() ? (
+        <p
+          className="muted"
+          style={{
+            margin: "0 0 0.65rem",
+            fontSize: "0.85rem",
+            whiteSpace: "pre-wrap",
+            maxHeight: "4.5rem",
+            overflow: "hidden",
+          }}
+        >
+          {outreach.body}
+        </p>
+      ) : null}
       <form action={updateCampaignOutreach} className="stack" autoComplete="off">
         <input type="hidden" name="campaign_id" value={campaignId} />
         <input type="hidden" name="outreach_id" value={outreach.id} />
         <div className="field">
-          <label htmlFor={`scheduled_on_${outreach.id}`}>Scheduled</label>
+          <label htmlFor={`scheduled_on_${outreach.id}`}>Scheduled send</label>
           <input
             id={`scheduled_on_${outreach.id}`}
             name="scheduled_on"
@@ -958,32 +972,9 @@ function OutreachEditor({
             autoComplete="off"
           />
         </div>
-        {outreach.channel === "email" ? (
-          <div className="field">
-            <label htmlFor={`subject_${outreach.id}`}>Subject</label>
-            <input
-              id={`subject_${outreach.id}`}
-              name="subject"
-              defaultValue={outreach.subject}
-              autoComplete="off"
-            />
-          </div>
-        ) : (
-          <input type="hidden" name="subject" value={outreach.subject} />
-        )}
-        <div className="field">
-          <label htmlFor={`body_${outreach.id}`}>Message</label>
-          <textarea
-            id={`body_${outreach.id}`}
-            name="body"
-            defaultValue={outreach.body}
-            rows={3}
-            autoComplete="off"
-          />
-        </div>
         <div className="row wrap" style={{ gap: "0.45rem" }}>
           <button className="btn btn-secondary" type="submit">
-            Save schedule &amp; copy
+            Save schedule
           </button>
         </div>
       </form>
