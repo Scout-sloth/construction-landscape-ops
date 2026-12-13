@@ -232,7 +232,20 @@ export async function sendCampaignEmails(formData: FormData) {
     }
   }
 
+  if (sent > 0) {
+    await envSql((t) => ({
+      text: `update ${t.campaigns}
+             set emails_sent = emails_sent + $2,
+                 message_subject = $3,
+                 message_body = $4,
+                 updated_at = now()
+             where id = $1`,
+      params: [campaignId, sent, subject, body],
+    }));
+  }
+
   revalidatePath("/crm");
+  revalidatePath("/campaigns");
   revalidatePath(`/campaigns/${campaignId}`);
 
   if (sent === 0) {

@@ -56,12 +56,15 @@ type CampaignExportRow = {
   environment: AppEnvironment;
   id: string;
   name: string;
-  channel: string;
+  channels: string[] | string;
   budget: string | number;
   start_date: string | null;
+  outreach_scheduled_on: string | null;
   end_date: string | null;
   status: string;
   notes: string;
+  emails_sent: number;
+  responses_received: number;
   lead_count: number;
   created_by: string;
   created_at: string;
@@ -141,12 +144,15 @@ export async function exportCampaignRows() {
              $1::text as environment,
              c.id,
              c.name,
-             c.channel,
+             c.channels,
              c.budget,
              c.start_date,
+             c.outreach_scheduled_on,
              c.end_date,
              c.status,
              c.notes,
+             c.emails_sent,
+             c.responses_received,
              (
                select count(*)::int
                from ${t.contacts} ct
@@ -263,12 +269,15 @@ export async function buildExportCsv(
       "environment",
       "id",
       "name",
-      "channel",
+      "channels",
       "budget",
       "start_date",
+      "outreach_scheduled_on",
       "end_date",
       "status",
       "notes",
+      "emails_sent",
+      "responses_received",
       "lead_count",
       "created_by",
       "created_at",
@@ -278,12 +287,15 @@ export async function buildExportCsv(
       row.environment,
       row.id,
       row.name,
-      row.channel,
+      Array.isArray(row.channels) ? row.channels.join("|") : String(row.channels ?? ""),
       row.budget,
       row.start_date,
+      row.outreach_scheduled_on,
       row.end_date,
       row.status,
       row.notes,
+      row.emails_sent,
+      row.responses_received,
       row.lead_count,
       row.created_by,
       row.created_at,

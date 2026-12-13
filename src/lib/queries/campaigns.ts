@@ -1,6 +1,11 @@
-import { envSql } from "../repo";
+import { envSql, sharedTables, sql } from "../repo";
 import { ensureSeedData } from "../seed";
-import type { Campaign, Contact } from "../types";
+import type {
+  Campaign,
+  CampaignResponse,
+  CampaignTemplate,
+  Contact,
+} from "../types";
 
 export async function listCampaigns() {
   await ensureSeedData();
@@ -43,4 +48,25 @@ export async function listCampaignLeads(campaignId: string) {
            order by updated_at desc`,
     params: [campaignId, environment],
   }));
+}
+
+export async function listCampaignResponses(campaignId: string) {
+  return envSql<CampaignResponse>((t) => ({
+    text: `select r.*,
+            ct.name as contact_name
+           from ${t.campaign_responses} r
+           left join ${t.contacts} ct on ct.id = r.contact_id
+           where r.campaign_id = $1
+           order by r.recorded_at desc
+           limit 25`,
+    params: [campaignId],
+  }));
+}
+
+export async function listCampaignTemplates() {
+  await ensureSeedData();
+  const shared = sharedTables();
+  return sql<CampaignTemplate>(
+    `select * from ${shared.campaign_templates} order by updated_at desc, name asc`,
+  );
 }
