@@ -7,19 +7,42 @@ export type CalendarOutreach = {
   id: string;
   name: string;
   channel: string;
-  scheduled_on: string | null;
+  /** Postgres `date` may arrive as string, Date, or null */
+  scheduled_on: string | Date | null;
 };
 
 type Props = {
   outreaches: CalendarOutreach[];
-  /** YYYY-MM-DD seed for the first month shown */
-  initialMonth?: string | null;
+  /** YYYY-MM-DD seed for the first month shown (Date/null-safe) */
+  initialMonth?: string | Date | null;
 };
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-function parseYmd(value: string): { y: number; m: number; d: number } | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+/** Normalize string | Date | null into YYYY-MM-DD, or null when missing/invalid. */
+function toYmdString(value: unknown): string | null {
+  if (value == null || value === "") return null;
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null;
+    // node-pg maps `date` to UTC midnight Date
+    return value.toISOString().slice(0, 10);
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const ymd = trimmed.slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return ymd;
+    const parsed = new Date(trimmed);
+    if (Number.isNaN(parsed.getTime())) return null;
+    return parsed.toISOString().slice(0, 10);
+  }
+  return null;
+}
+
+function parseYmd(value: unknown): { y: number; m: number; d: number } | null {
+  const ymd = toYmdString(value);
+  if (!ymd) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
   if (!match) return null;
   return {
     y: Number(match[1]),
@@ -44,7 +67,7 @@ export function CampaignOutreachCalendar({
   outreaches,
   initialMonth,
 }: Props) {
-  const seed = parseYmd(initialMonth ?? "") ?? (() => {
+  const seed = parseYmd(initialMonth) ?? (() => {
     const now = new Date();
     return { y: now.getFullYear(), m: now.getMonth() + 1, d: 1 };
   })();
@@ -54,8 +77,8 @@ export function CampaignOutreachCalendar({
   const byDay = useMemo(() => {
     const map = new Map<string, CalendarOutreach[]>();
     for (const outreach of outreaches) {
-      if (!outreach.scheduled_on) continue;
-      const key = outreach.scheduled_on;
+      const key = toYmdString(outreach.scheduled_on);
+      if (!key) continue;
       const list = map.get(key) ?? [];
       list.push(outreach);
       map.set(key, list);
@@ -63,7 +86,9 @@ export function CampaignOutreachCalendar({
     return map;
   }, [outreaches]);
 
-  const unscheduled = outreaches.filter((item) => !item.scheduled_on);
+  const unscheduled = outreaches.filter(
+    (item) => !toYmdString(item.scheduled_on),
+  );
   const totalDays = daysInMonth(cursor.year, cursor.month);
   const startWeekday = new Date(cursor.year, cursor.month, 1).getDay();
   const cells: Array<{ day: number | null; key: string }> = [];
