@@ -5,6 +5,7 @@
 # dependencies
 .DS_Store
 .env*
+!.env.example
 # env files (can opt-in for committing if needed)
 # local pglite data
 # misc

@@ -8,7 +8,9 @@ import {
   createInteraction,
   updateContact,
 } from "@/actions/contacts";
+import { sendContactEmail } from "@/actions/email";
 import { PageHeader } from "@/components/page-header";
+import { isEmailConfigured } from "@/lib/email";
 import { listCampaigns } from "@/lib/queries/campaigns";
 import {
   getContact,
@@ -19,20 +21,49 @@ import { listTemplates } from "@/lib/queries/projects";
 import { formatDate, formatDateTime, localDateTimeInputValue } from "@/lib/format";
 import { INTERACTION_TYPES, PIPELINE_STAGES } from "@/lib/types";
 
+function emailStatusMessage(
+  email: string | undefined,
+  reason: string | undefined,
+): string | null {
+  if (email === "sent") return "Email sent and logged as an interaction.";
+  if (email !== "error") return null;
+  switch (reason) {
+    case "not_configured":
+      return "Email is not configured. Add RESEND_API_KEY and RESEND_FROM to .env.local.";
+    case "missing_to":
+      return "Add a recipient email before sending.";
+    case "missing_fields":
+      return "Subject and message body are required.";
+    default:
+      return "Email send failed. With onboarding@resend.dev, send only to your Resend account email.";
+  }
+}
+
 export default async function ContactPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ email?: string; reason?: string }>;
 }) {
   const { id } = await params;
+  const query = await searchParams;
   return (
     <Suspense fallback={<p className="muted">Loading contact…</p>}>
-      <ContactDetail id={id} />
+      <ContactDetail id={id} email={query.email} reason={query.reason} />
     </Suspense>
   );
 }
 
-async function ContactDetail({ id }: { id: string }) {
+async function ContactDetail({
+  id,
+  email,
+  reason,
+}: {
+  id: string;
+  email?: string;
+  reason?: string;
+}) {
   await connection();
   const [contact, followUps, interactions, campaigns, templates] =
     await Promise.all([
@@ -44,6 +75,8 @@ async function ContactDetail({ id }: { id: string }) {
     ]);
   if (!contact) notFound();
   const defaultOccurredAt = localDateTimeInputValue();
+  const emailConfigured = isEmailConfigured();
+  const statusMessage = emailStatusMessage(email, reason);
 
   return (
     <div className="stack">
@@ -57,6 +90,16 @@ async function ContactDetail({ id }: { id: string }) {
           </Link>
         }
       />
+
+      {statusMessage ? (
+        <p
+          className={email === "sent" ? "badge" : "badge badge-warn"}
+          role="status"
+          style={{ alignSelf: "flex-start" }}
+        >
+          {statusMessage}
+        </p>
+      ) : null}
 
       <section
         style={{ display: "grid", gridTemplateColumns: "1.1fr 0.9fr", gap: "1rem" }}
@@ -225,6 +268,61 @@ async function ContactDetail({ id }: { id: string }) {
             )}
           </div>
         </div>
+      </section>
+
+      <section className="panel animate-rise stagger-3" style={{ padding: "1.25rem" }}>
+        <h2 className="h-display" style={{ margin: "0 0 1rem", fontSize: "1.25rem" }}>
+          Send email
+        </h2>
+        {emailConfigured ? (
+          <form action={sendContactEmail} className="stack" autoComplete="off">
+            <input type="hidden" name="contact_id" value={contact.id} />
+            <div className="form-grid">
+              <div className="field">
+                <label htmlFor="email_to">To</label>
+                <input
+                  id="email_to"
+                  name="to"
+                  type="email"
+                  defaultValue={contact.email}
+                  required
+                  autoComplete="off"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="email_subject">Subject</label>
+                <input
+                  id="email_subject"
+                  name="subject"
+                  defaultValue={`Follow-up · ${contact.name}`}
+                  required
+                  autoComplete="off"
+                />
+              </div>
+              <div className="field" style={{ gridColumn: "1 / -1" }}>
+                <label htmlFor="email_body">Message</label>
+                <textarea
+                  id="email_body"
+                  name="body"
+                  placeholder="Short note to the client"
+                  required
+                  rows={4}
+                  autoComplete="off"
+                />
+              </div>
+            </div>
+            <div>
+              <button className="btn" type="submit">
+                Send email
+              </button>
+            </div>
+          </form>
+        ) : (
+          <p className="muted" style={{ margin: 0 }}>
+            Configure <code>RESEND_API_KEY</code> and <code>RESEND_FROM</code> in{" "}
+            <code>.env.local</code>, then restart the dev server.
+          </p>
+        )}
       </section>
 
       <section className="panel animate-rise stagger-3" style={{ padding: "1.25rem" }}>

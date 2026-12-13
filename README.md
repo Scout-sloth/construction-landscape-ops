@@ -14,7 +14,7 @@ Admin workspace for construction and landscaping operations: CRM pipeline, reusa
 - **Projects** — construction & landscaping stage templates, advance to completion
 - **Campaigns** — campaign records linked to inbound leads
 - **Exports** — CSV download for clients (+ interactions), projects, and campaigns (session environment only)
-- **Integrations** — email, SMS, SharePoint stubs (coming later)
+- **Integrations** — Resend email (env-configured), SMS/SharePoint stubs
 
 ## Live vs Sandbox
 
@@ -34,6 +34,7 @@ Local PGlite file: `.pglite/`. Migration `006_env_schemas.sql` moves legacy `env
 
 ```bash
 npm install
+cp .env.example .env.local   # set RESEND_API_KEY and RESEND_FROM
 env -u DATABASE_URL npm run dev
 ```
 
@@ -41,6 +42,12 @@ Open [http://localhost:3000](http://localhost:3000). Sign in with local demo use
 
 - **Owner (live):** `liveuser` / `live123`
 - **Dev (sandbox):** `sandboxuser` / `sandbox123`
+
+### Email (Resend)
+
+- Keys live only in `.env.local` (gitignored). Never commit secrets.
+- Integrations → **Send test email**, or CRM contact → **Send email**.
+- With `onboarding@resend.dev`, Resend delivers only to the email on your Resend account.
 
 ## Build
 

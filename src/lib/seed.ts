@@ -55,7 +55,7 @@ export async function ensureSeedData(): Promise<void> {
         "email",
         "Email",
         "coming_later",
-        "Transactional and campaign email connectors ship after MVP1.",
+        "Outbound email via Resend when RESEND_API_KEY and RESEND_FROM are set.",
       ],
       [
         "sms",
