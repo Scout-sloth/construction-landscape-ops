@@ -36,6 +36,7 @@ export async function getProject(id: string) {
   const rows = await envSql<Project>((t, environment) => ({
     text: `select p.*,
             ct.name as contact_name,
+            ct.email as contact_email,
             wt.name as template_name,
             $2::text as environment
      from ${t.projects} p

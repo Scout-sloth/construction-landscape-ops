@@ -77,6 +77,7 @@ export type Project = {
   name: string;
   contact_id: string | null;
   contact_name?: string | null;
+  contact_email?: string | null;
   template_id: string | null;
   template_name?: string | null;
   status: ProjectStatus;

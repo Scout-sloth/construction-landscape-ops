@@ -3,9 +3,11 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { completeFollowUp, createFollowUp } from "@/actions/contacts";
+import { sendProjectEmail } from "@/actions/email";
 import { advanceProjectStage, updateProject } from "@/actions/projects";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { PageHeader } from "@/components/page-header";
+import { isEmailConfigured } from "@/lib/email";
 import { formatDate } from "@/lib/format";
 import { listContacts } from "@/lib/queries/contacts";
 import {
@@ -14,20 +16,51 @@ import {
   listProjectStages,
 } from "@/lib/queries/projects";
 
+function emailStatusMessage(
+  email: string | undefined,
+  reason: string | undefined,
+): string | null {
+  if (email === "sent") return "Email sent to the linked client and logged.";
+  if (email !== "error") return null;
+  switch (reason) {
+    case "not_configured":
+      return "Email is not configured. Add RESEND_API_KEY and RESEND_FROM to .env.local.";
+    case "no_client":
+      return "Link a client on this project before sending email.";
+    case "missing_to":
+      return "The linked client has no email on their record. Add one in CRM first.";
+    case "missing_fields":
+      return "Subject and message body are required.";
+    default:
+      return "Email send failed. With onboarding@resend.dev, send only to your Resend account email.";
+  }
+}
+
 export default async function ProjectPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ email?: string; reason?: string }>;
 }) {
   const { id } = await params;
+  const query = await searchParams;
   return (
     <Suspense fallback={<p className="muted">Loading project…</p>}>
-      <ProjectDetail id={id} />
+      <ProjectDetail id={id} email={query.email} reason={query.reason} />
     </Suspense>
   );
 }
 
-async function ProjectDetail({ id }: { id: string }) {
+async function ProjectDetail({
+  id,
+  email,
+  reason,
+}: {
+  id: string;
+  email?: string;
+  reason?: string;
+}) {
   await connection();
   const [project, stages, followUps, contacts] = await Promise.all([
     getProject(id),
@@ -36,6 +69,11 @@ async function ProjectDetail({ id }: { id: string }) {
     listContacts(),
   ]);
   if (!project) notFound();
+
+  const emailConfigured = isEmailConfigured();
+  const statusMessage = emailStatusMessage(email, reason);
+  const clientEmail = (project.contact_email ?? "").trim();
+  const hasLinkedClient = Boolean(project.contact_id);
 
   return (
     <div className="stack">
@@ -49,6 +87,16 @@ async function ProjectDetail({ id }: { id: string }) {
           </Link>
         }
       />
+
+      {statusMessage ? (
+        <p
+          className={email === "sent" ? "badge" : "badge badge-warn"}
+          role="status"
+          style={{ alignSelf: "flex-start" }}
+        >
+          {statusMessage}
+        </p>
+      ) : null}
 
       <section
         style={{ display: "grid", gridTemplateColumns: "1.2fr 0.8fr", gap: "1rem" }}
@@ -257,6 +305,86 @@ async function ProjectDetail({ id }: { id: string }) {
             )}
           </div>
         </div>
+      </section>
+
+      <section className="panel animate-rise stagger-3" style={{ padding: "1.25rem" }}>
+        <h2 className="h-display" style={{ margin: "0 0 0.5rem", fontSize: "1.25rem" }}>
+          Send email
+        </h2>
+        <p className="muted" style={{ margin: "0 0 1rem", maxWidth: 720 }}>
+          When this project is linked to a client, email goes to that client&apos;s record
+          address only — never a free-typed To field.
+        </p>
+        {!hasLinkedClient ? (
+          <p className="muted" style={{ margin: 0 }}>
+            Assign a client under Details above to enable sending.
+          </p>
+        ) : !emailConfigured ? (
+          <p className="muted" style={{ margin: 0 }}>
+            Configure <code>RESEND_API_KEY</code> and <code>RESEND_FROM</code> in{" "}
+            <code>.env.local</code>, then restart the dev server.
+          </p>
+        ) : !clientEmail ? (
+          <p className="muted" style={{ margin: 0 }}>
+            Linked client{" "}
+            <Link href={`/crm/${project.contact_id}`}>
+              {project.contact_name || "client"}
+            </Link>{" "}
+            has no email on their record. Add one in CRM first.
+          </p>
+        ) : (
+          <form action={sendProjectEmail} className="stack" autoComplete="off">
+            <input type="hidden" name="project_id" value={project.id} />
+            <div className="form-grid">
+              <div className="field">
+                <label htmlFor="project_email_to">To (from client record)</label>
+                <input
+                  id="project_email_to"
+                  type="email"
+                  defaultValue={clientEmail}
+                  readOnly
+                  autoComplete="off"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="project_email_client">Client</label>
+                <input
+                  id="project_email_client"
+                  type="text"
+                  defaultValue={project.contact_name || "Linked client"}
+                  readOnly
+                  autoComplete="off"
+                />
+              </div>
+              <div className="field" style={{ gridColumn: "1 / -1" }}>
+                <label htmlFor="project_email_subject">Subject</label>
+                <input
+                  id="project_email_subject"
+                  name="subject"
+                  defaultValue={`Project update · ${project.name}`}
+                  required
+                  autoComplete="off"
+                />
+              </div>
+              <div className="field" style={{ gridColumn: "1 / -1" }}>
+                <label htmlFor="project_email_body">Message</label>
+                <textarea
+                  id="project_email_body"
+                  name="body"
+                  placeholder="Update for the client on this job"
+                  required
+                  rows={4}
+                  autoComplete="off"
+                />
+              </div>
+            </div>
+            <div>
+              <button className="btn" type="submit">
+                Send email
+              </button>
+            </div>
+          </form>
+        )}
       </section>
     </div>
   );

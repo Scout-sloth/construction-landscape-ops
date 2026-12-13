@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { sendTestEmail } from "@/actions/email";
 import { PageHeader } from "@/components/page-header";
 import { isEmailConfigured } from "@/lib/email";
+import { listContacts } from "@/lib/queries/contacts";
 import { listIntegrations } from "@/lib/queries/integrations";
 
 function emailStatusMessage(
@@ -10,14 +11,16 @@ function emailStatusMessage(
   reason: string | undefined,
 ): string | null {
   if (email === "sent") {
-    return "Test email sent. Check the inbox for the address you entered.";
+    return "Admin test email sent to the selected client's record address.";
   }
   if (email !== "error") return null;
   switch (reason) {
     case "not_configured":
       return "Email is not configured. Add RESEND_API_KEY and RESEND_FROM to .env.local.";
+    case "missing_clients":
+      return "Pick a client from CRM. The To address always comes from that record.";
     case "missing_to":
-      return "Enter a recipient email before sending a test.";
+      return "That client has no email on their record. Add one in CRM first.";
     default:
       return "Test send failed. With onboarding@resend.dev, send only to your Resend account email.";
   }
@@ -44,9 +47,13 @@ async function IntegrationsContent({
   reason?: string;
 }) {
   await connection();
-  const integrations = await listIntegrations();
+  const [integrations, contacts] = await Promise.all([
+    listIntegrations(),
+    listContacts(),
+  ]);
   const emailConfigured = isEmailConfigured();
   const statusMessage = emailStatusMessage(email, reason);
+  const clientsWithEmail = contacts.filter((contact) => contact.email.trim());
 
   return (
     <div className="stack">
@@ -109,33 +116,48 @@ async function IntegrationsContent({
 
       <section className="panel animate-rise stagger-3" style={{ padding: "1.25rem" }}>
         <h2 className="h-display" style={{ margin: "0 0 0.5rem", fontSize: "1.25rem" }}>
-          Test email send
+          Admin test email
         </h2>
+        <p className="muted" style={{ margin: "0 0 1rem", maxWidth: 720 }}>
+          Admin only: pick a CRM client. The To address is always that client&apos;s record
+          email — free-typed recipients are not allowed. With{" "}
+          <code>onboarding@resend.dev</code>, Resend only delivers to your Resend account
+          email, so the selected client must use that address for a successful test.
+        </p>
         {emailConfigured ? (
-          <>
-            <p className="muted" style={{ margin: "0 0 1rem", maxWidth: 720 }}>
-              With <code>onboarding@resend.dev</code>, Resend only delivers to the email on
-              your Resend account. Use that address here.
+          clientsWithEmail.length === 0 ? (
+            <p className="muted" style={{ margin: 0 }}>
+              No clients with an email on file. Add a client email in CRM first.
             </p>
+          ) : (
             <form action={sendTestEmail} className="stack" autoComplete="off">
               <div className="form-grid">
                 <div className="field">
-                  <label htmlFor="test_to">To</label>
-                  <input
-                    id="test_to"
-                    name="to"
-                    type="email"
-                    placeholder="you@your-resend-account.email"
+                  <label htmlFor="test_contact_id">Client (recipient from record)</label>
+                  <select
+                    id="test_contact_id"
+                    name="contact_id"
                     required
+                    defaultValue=""
                     autoComplete="off"
-                  />
+                  >
+                    <option value="" disabled>
+                      Select client
+                    </option>
+                    {clientsWithEmail.map((contact) => (
+                      <option key={contact.id} value={contact.id}>
+                        {contact.name} · {contact.email}
+                        {contact.company ? ` · ${contact.company}` : ""}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="field">
                   <label htmlFor="test_subject">Subject</label>
                   <input
                     id="test_subject"
                     name="subject"
-                    defaultValue="Plotline test email"
+                    defaultValue="Plotline admin test email"
                     autoComplete="off"
                   />
                 </div>
@@ -144,7 +166,7 @@ async function IntegrationsContent({
                   <textarea
                     id="test_body"
                     name="body"
-                    defaultValue="This is a test message from Plotline Integrations."
+                    defaultValue="This is an admin test message from Plotline Integrations."
                     rows={3}
                     autoComplete="off"
                   />
@@ -152,11 +174,11 @@ async function IntegrationsContent({
               </div>
               <div>
                 <button className="btn" type="submit">
-                  Send test email
+                  Send admin test
                 </button>
               </div>
             </form>
-          </>
+          )
         ) : (
           <p className="muted" style={{ margin: 0, maxWidth: 720 }}>
             Copy <code>.env.example</code> to <code>.env.local</code>, set Resend keys, and

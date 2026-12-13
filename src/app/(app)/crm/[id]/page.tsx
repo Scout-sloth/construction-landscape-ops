@@ -31,7 +31,7 @@ function emailStatusMessage(
     case "not_configured":
       return "Email is not configured. Add RESEND_API_KEY and RESEND_FROM to .env.local.";
     case "missing_to":
-      return "Add a recipient email before sending.";
+      return "This client has no email on their record. Add one under Record, then send.";
     case "missing_fields":
       return "Subject and message body are required.";
     default:
@@ -271,52 +271,60 @@ async function ContactDetail({
       </section>
 
       <section className="panel animate-rise stagger-3" style={{ padding: "1.25rem" }}>
-        <h2 className="h-display" style={{ margin: "0 0 1rem", fontSize: "1.25rem" }}>
+        <h2 className="h-display" style={{ margin: "0 0 0.5rem", fontSize: "1.25rem" }}>
           Send email
         </h2>
+        <p className="muted" style={{ margin: "0 0 1rem", maxWidth: 720 }}>
+          Recipient is always this client&apos;s record email — it cannot be typed freely.
+        </p>
         {emailConfigured ? (
-          <form action={sendContactEmail} className="stack" autoComplete="off">
-            <input type="hidden" name="contact_id" value={contact.id} />
-            <div className="form-grid">
-              <div className="field">
-                <label htmlFor="email_to">To</label>
-                <input
-                  id="email_to"
-                  name="to"
-                  type="email"
-                  defaultValue={contact.email}
-                  required
-                  autoComplete="off"
-                />
+          contact.email.trim() ? (
+            <form action={sendContactEmail} className="stack" autoComplete="off">
+              <input type="hidden" name="contact_id" value={contact.id} />
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="email_to">To (from client record)</label>
+                  <input
+                    id="email_to"
+                    type="email"
+                    defaultValue={contact.email}
+                    readOnly
+                    autoComplete="off"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="email_subject">Subject</label>
+                  <input
+                    id="email_subject"
+                    name="subject"
+                    defaultValue={`Follow-up · ${contact.name}`}
+                    required
+                    autoComplete="off"
+                  />
+                </div>
+                <div className="field" style={{ gridColumn: "1 / -1" }}>
+                  <label htmlFor="email_body">Message</label>
+                  <textarea
+                    id="email_body"
+                    name="body"
+                    placeholder="Short note to the client"
+                    required
+                    rows={4}
+                    autoComplete="off"
+                  />
+                </div>
               </div>
-              <div className="field">
-                <label htmlFor="email_subject">Subject</label>
-                <input
-                  id="email_subject"
-                  name="subject"
-                  defaultValue={`Follow-up · ${contact.name}`}
-                  required
-                  autoComplete="off"
-                />
+              <div>
+                <button className="btn" type="submit">
+                  Send email
+                </button>
               </div>
-              <div className="field" style={{ gridColumn: "1 / -1" }}>
-                <label htmlFor="email_body">Message</label>
-                <textarea
-                  id="email_body"
-                  name="body"
-                  placeholder="Short note to the client"
-                  required
-                  rows={4}
-                  autoComplete="off"
-                />
-              </div>
-            </div>
-            <div>
-              <button className="btn" type="submit">
-                Send email
-              </button>
-            </div>
-          </form>
+            </form>
+          ) : (
+            <p className="muted" style={{ margin: 0 }}>
+              Add an email on this client&apos;s Record above before sending.
+            </p>
+          )
         ) : (
           <p className="muted" style={{ margin: 0 }}>
             Configure <code>RESEND_API_KEY</code> and <code>RESEND_FROM</code> in{" "}
