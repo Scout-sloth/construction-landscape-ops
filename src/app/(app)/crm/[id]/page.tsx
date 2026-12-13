@@ -53,7 +53,7 @@ async function ContactDetail({ id }: { id: string }) {
         description={`${contact.company || "No address"} · ${contact.status} · ${contact.pipeline_stage}`}
         actions={
           <Link className="btn btn-secondary" href="/crm">
-            Back to pipeline
+            Back to clients
           </Link>
         }
       />

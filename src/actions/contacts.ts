@@ -52,6 +52,7 @@ export async function createContact(formData: FormData) {
   }));
   revalidatePath("/");
   revalidatePath("/crm");
+  revalidatePath("/crm/new");
   if (campaignId) revalidatePath(`/campaigns/${campaignId}`);
   redirect(`/crm/${id}`);
 }
