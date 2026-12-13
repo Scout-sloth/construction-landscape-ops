@@ -13,6 +13,7 @@ Admin workspace for construction and landscaping operations: CRM pipeline, reusa
 - **CRM** — contacts, pipeline stages, follow-ups, convert to project
 - **Projects** — construction & landscaping stage templates, advance to completion
 - **Campaigns** — campaign records linked to inbound leads
+- **Exports** — CSV download for clients (+ interactions), projects, and campaigns (session environment only)
 - **Integrations** — email, SMS, SharePoint stubs (coming later)
 
 ## Live vs Sandbox
