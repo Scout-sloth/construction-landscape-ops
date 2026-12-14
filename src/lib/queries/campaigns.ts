@@ -1,3 +1,4 @@
+import { applyCampaignDateTransitions } from "../campaign-lifecycle";
 import { envSql, sharedTables } from "../repo";
 import { ensureSeedData } from "../seed";
 import type {
@@ -8,6 +9,7 @@ import type {
 
 export async function listCampaigns() {
   await ensureSeedData();
+  await applyCampaignDateTransitions();
   return envSql<Campaign>((t, environment) => ({
     text: `select c.*,
             $1::text as environment,
@@ -27,6 +29,7 @@ export async function listCampaigns() {
 
 export async function getCampaign(id: string) {
   await ensureSeedData();
+  await applyCampaignDateTransitions();
   const rows = await envSql<Campaign>((t, environment) => ({
     text: `select c.*,
             $2::text as environment,

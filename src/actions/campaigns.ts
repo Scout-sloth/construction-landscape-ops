@@ -3,12 +3,17 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
+import {
+  applyCampaignDateTransitions,
+  isCampaignLaunchLocked,
+} from "@/lib/campaign-lifecycle";
 import { newId } from "@/lib/db";
 import { envSql, sharedTables, sql } from "@/lib/repo";
-import type { Asset, CampaignStatus } from "@/lib/types";
+import type { Asset, Campaign, CampaignStatus } from "@/lib/types";
 
 const STATUS_SET = new Set<CampaignStatus>([
   "draft",
+  "ready_to_launch",
   "active",
   "paused",
   "completed",
@@ -39,6 +44,26 @@ function revalidateCampaign(id?: string) {
   if (id) revalidatePath(`/campaigns/${id}`);
 }
 
+async function getCampaignRow(id: string): Promise<Campaign | null> {
+  const rows = await envSql<Campaign>((t, environment) => ({
+    text: `select c.*, $2::text as environment from ${t.campaigns} c where c.id = $1`,
+    params: [id, environment],
+  }));
+  return rows[0] ?? null;
+}
+
+async function assertRecipientGroupsUnlocked(campaignId: string) {
+  await applyCampaignDateTransitions();
+  const campaign = await getCampaignRow(campaignId);
+  if (!campaign) throw new Error("Campaign not found in this environment");
+  if (isCampaignLaunchLocked(campaign.status)) {
+    throw new Error(
+      "Recipient groups are locked once the campaign is Ready to launch",
+    );
+  }
+  return campaign;
+}
+
 export async function createCampaign(formData: FormData) {
   const viewer = await requireViewer();
   const id = newId();
@@ -64,6 +89,7 @@ export async function createCampaign(formData: FormData) {
     ],
   }));
 
+  await applyCampaignDateTransitions();
   revalidateCampaign(id);
   redirect(`/campaigns/${id}`);
 }
@@ -73,8 +99,24 @@ export async function updateCampaign(formData: FormData) {
   const id = str(formData, "id");
   if (!id) throw new Error("Campaign id is required");
 
-  const startDate = optionalDate(formData, "start_date");
+  await applyCampaignDateTransitions();
+  const existing = await getCampaignRow(id);
+  if (!existing) throw new Error("Campaign not found in this environment");
+
+  const locked = isCampaignLaunchLocked(existing.status);
+  const nextStatus = parseStatus(str(formData, "status"));
   const endDate = optionalDate(formData, "end_date");
+
+  const name = locked
+    ? existing.name
+    : str(formData, "name") || "Untitled campaign";
+  const notes = locked ? existing.notes : str(formData, "notes");
+  const startDate = locked
+    ? existing.start_date
+      ? String(existing.start_date).slice(0, 10)
+      : null
+    : optionalDate(formData, "start_date");
+
   if (startDate && endDate && endDate < startDate) {
     throw new Error("End date must be on or after start date");
   }
@@ -88,16 +130,11 @@ export async function updateCampaign(formData: FormData) {
       notes = $6,
       updated_at = now()
      where id = $1`,
-    params: [
-      id,
-      str(formData, "name") || "Untitled campaign",
-      parseStatus(str(formData, "status")),
-      startDate,
-      endDate,
-      str(formData, "notes"),
-    ],
+    params: [id, name, nextStatus, startDate, endDate, notes],
   }));
 
+  // Re-apply in case status moved to ready_to_launch with a start date today/past.
+  await applyCampaignDateTransitions();
   revalidateCampaign(id);
 }
 
@@ -119,6 +156,7 @@ export async function deleteCampaign(formData: FormData) {
  * Attach a planned communication from an asset. Copies subject/body so the
  * campaign keeps a snapshot even if the library asset changes later.
  * MVP channel is email; other channels are reserved for later senders.
+ * Allowed after Ready to launch / lock.
  */
 export async function addCampaignCommunication(formData: FormData) {
   await requireViewer();
@@ -132,6 +170,7 @@ export async function addCampaignCommunication(formData: FormData) {
     throw new Error("Only email communications are available in this MVP");
   }
 
+  await applyCampaignDateTransitions();
   const campaigns = await envSql<{ id: string }>((t) => ({
     text: `select id from ${t.campaigns} where id = $1`,
     params: [campaignId],
@@ -229,14 +268,10 @@ export async function addCampaignRecipientGroup(formData: FormData) {
   const campaignId = str(formData, "campaign_id");
   if (!campaignId) throw new Error("Campaign is required");
 
+  await assertRecipientGroupsUnlocked(campaignId);
+
   const name = str(formData, "name") || "Untitled group";
   const description = str(formData, "description");
-
-  const campaigns = await envSql<{ id: string }>((t) => ({
-    text: `select id from ${t.campaigns} where id = $1`,
-    params: [campaignId],
-  }));
-  if (!campaigns[0]) throw new Error("Campaign not found in this environment");
 
   const sortRows = await envSql<{ next: string }>((t) => ({
     text: `select coalesce(max(sort_order), 0) + 1 as next
@@ -265,6 +300,8 @@ export async function removeCampaignRecipientGroup(formData: FormData) {
   const id = str(formData, "id");
   const campaignId = str(formData, "campaign_id");
   if (!id || !campaignId) throw new Error("Recipient group id is required");
+
+  await assertRecipientGroupsUnlocked(campaignId);
 
   await envSql((t) => ({
     text: `delete from ${t.campaign_recipient_groups}

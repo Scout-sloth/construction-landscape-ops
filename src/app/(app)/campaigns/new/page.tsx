@@ -21,7 +21,7 @@ async function NewCampaignContent() {
       <PageHeader
         eyebrow="Campaigns · New"
         title="New campaign"
-        description="Set the date range first. On the next screen, attach email communications from assets and add placeholder recipient groups."
+        description="Set the date range first. Stay in Draft while editing; Ready to launch locks name, notes, start date, and recipient groups, then auto-starts on the start date."
         actions={
           <Link className="btn btn-secondary" href="/campaigns">
             Back to campaigns

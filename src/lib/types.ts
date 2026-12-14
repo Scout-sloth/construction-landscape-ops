@@ -14,7 +14,12 @@ export type Trade = "construction" | "landscaping";
 export type FollowUpStatus = "open" | "done";
 export type InteractionType = "call" | "email" | "note" | "meeting";
 export type IntegrationKey = "email" | "sms" | "sharepoint";
-export type CampaignStatus = "draft" | "active" | "paused" | "completed";
+export type CampaignStatus =
+  | "draft"
+  | "ready_to_launch"
+  | "active"
+  | "paused"
+  | "completed";
 /** Delivery channel for a planned campaign communication. Email now; others later. */
 export type CampaignChannel = "email" | "sms" | "social" | "print" | (string & {});
 export type RecipientGroupSourceKind = "placeholder";
@@ -230,6 +235,7 @@ export function parseAssetMetadata(
 
 export const CAMPAIGN_STATUSES: { id: CampaignStatus; label: string }[] = [
   { id: "draft", label: "Draft" },
+  { id: "ready_to_launch", label: "Ready to launch" },
   { id: "active", label: "Active" },
   { id: "paused", label: "Paused" },
   { id: "completed", label: "Completed" },

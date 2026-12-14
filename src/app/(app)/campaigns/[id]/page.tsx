@@ -13,6 +13,7 @@ import {
 } from "@/actions/campaigns";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { PageHeader } from "@/components/page-header";
+import { isCampaignLaunchLocked } from "@/lib/campaign-lifecycle";
 import { dateInputValue, formatDate } from "@/lib/format";
 import { listAssets } from "@/lib/queries/assets";
 import {
@@ -27,20 +28,24 @@ import {
   formatCampaignStatus,
 } from "@/lib/types";
 
-export default async function CampaignDetailPage({
+export default function CampaignDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  return (
+    <Suspense fallback={<p className="muted">Loading campaign…</p>}>
+      <CampaignDetail params={params} />
+    </Suspense>
+  );
+}
+
+async function CampaignDetail({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return (
-    <Suspense fallback={<p className="muted">Loading campaign…</p>}>
-      <CampaignDetail id={id} />
-    </Suspense>
-  );
-}
-
-async function CampaignDetail({ id }: { id: string }) {
   await connection();
   const [campaign, communications, recipientGroups, emailAssets] =
     await Promise.all([
@@ -51,6 +56,7 @@ async function CampaignDetail({ id }: { id: string }) {
     ]);
   if (!campaign) notFound();
 
+  const locked = isCampaignLaunchLocked(campaign.status);
   const dateRangeLabel =
     campaign.start_date || campaign.end_date
       ? `${formatDate(campaign.start_date) || "—"} → ${formatDate(campaign.end_date) || "—"}`
@@ -69,20 +75,50 @@ async function CampaignDetail({ id }: { id: string }) {
         }
       />
 
+      {locked ? (
+        <div className="lock-banner animate-rise" role="status">
+          <strong>Locked for launch</strong>
+          <span className="muted">
+            Name, notes, start date, and recipient groups are read-only. You can
+            still change status or end date, and add planned communications.
+            Ready-to-launch campaigns become Active on the start date; end date
+            closes the campaign.
+          </span>
+        </div>
+      ) : null}
+
       <section className="panel animate-rise" style={{ padding: "1.25rem" }}>
         <h2 className="h-display" style={{ margin: "0 0 1rem", fontSize: "1.3rem" }}>
           Campaign details
         </h2>
         <form action={updateCampaign} className="stack" autoComplete="off">
           <input type="hidden" name="id" value={campaign.id} />
+          {locked ? (
+            <>
+              <input type="hidden" name="name" value={campaign.name} />
+              <input
+                type="hidden"
+                name="start_date"
+                value={dateInputValue(campaign.start_date)}
+              />
+              <input type="hidden" name="notes" value={campaign.notes} />
+            </>
+          ) : null}
           <div className="form-grid">
-            <div className="field" style={{ gridColumn: "1 / -1" }}>
-              <label htmlFor="name">Name</label>
+            <div
+              className={`field${locked ? " field-locked" : ""}`}
+              style={{ gridColumn: "1 / -1" }}
+            >
+              <label htmlFor="name">
+                Name
+                {locked ? <span className="lock-tag">Locked</span> : null}
+              </label>
               <input
                 id="name"
-                name="name"
-                required
+                name={locked ? undefined : "name"}
+                required={!locked}
                 defaultValue={campaign.name}
+                readOnly={locked}
                 autoComplete="off"
               />
             </div>
@@ -101,13 +137,17 @@ async function CampaignDetail({ id }: { id: string }) {
                 ))}
               </select>
             </div>
-            <div className="field">
-              <label htmlFor="start_date">Start date</label>
+            <div className={`field${locked ? " field-locked" : ""}`}>
+              <label htmlFor="start_date">
+                Start date
+                {locked ? <span className="lock-tag">Locked</span> : null}
+              </label>
               <input
                 id="start_date"
-                name="start_date"
+                name={locked ? undefined : "start_date"}
                 type="date"
                 defaultValue={dateInputValue(campaign.start_date)}
+                readOnly={locked}
                 autoComplete="off"
               />
             </div>
@@ -121,13 +161,20 @@ async function CampaignDetail({ id }: { id: string }) {
                 autoComplete="off"
               />
             </div>
-            <div className="field" style={{ gridColumn: "1 / -1" }}>
-              <label htmlFor="notes">Notes</label>
+            <div
+              className={`field${locked ? " field-locked" : ""}`}
+              style={{ gridColumn: "1 / -1" }}
+            >
+              <label htmlFor="notes">
+                Notes
+                {locked ? <span className="lock-tag">Locked</span> : null}
+              </label>
               <textarea
                 id="notes"
-                name="notes"
+                name={locked ? undefined : "notes"}
                 rows={3}
                 defaultValue={campaign.notes}
+                readOnly={locked}
                 autoComplete="off"
               />
             </div>
@@ -149,6 +196,9 @@ async function CampaignDetail({ id }: { id: string }) {
             <p className="muted" style={{ margin: "0.35rem 0 0" }}>
               Email now. Social, SMS, and print delivery can use the same model later.
               Sends are not executed from here yet — schedule and preconfigure only.
+              {locked
+                ? " You can still attach new communications after launch lock."
+                : ""}
             </p>
           </div>
           <span className="badge">Send later</span>
@@ -312,23 +362,30 @@ async function CampaignDetail({ id }: { id: string }) {
               Recipient groups
             </h2>
             <p className="muted" style={{ margin: "0.35rem 0 0" }}>
-              Placeholder only — not sourced from CRM, lists, or segments. Real audience
-              sourcing comes later.
+              {locked
+                ? "Locked for launch — groups cannot be added, edited, or removed."
+                : "Placeholder only — not sourced from CRM, lists, or segments. Real audience sourcing comes later."}
             </p>
           </div>
-          <span className="badge badge-warn">Placeholder</span>
+          {locked ? (
+            <span className="badge badge-warn">Locked</span>
+          ) : (
+            <span className="badge badge-warn">Placeholder</span>
+          )}
         </div>
 
         {recipientGroups.length === 0 ? (
-          <p className="muted">No recipient groups yet.</p>
+          <p className="muted">
+            {locked ? "No recipient groups were locked in." : "No recipient groups yet."}
+          </p>
         ) : (
-          <table className="table" style={{ marginBottom: "1.25rem" }}>
+          <table className="table" style={{ marginBottom: locked ? 0 : "1.25rem" }}>
             <thead>
               <tr>
                 <th>Name</th>
                 <th>Description</th>
                 <th>Source</th>
-                <th />
+                {locked ? null : <th />}
               </tr>
             </thead>
             <tbody>
@@ -339,67 +396,71 @@ async function CampaignDetail({ id }: { id: string }) {
                   <td>
                     <span className="badge badge-warn">placeholder</span>
                   </td>
-                  <td>
-                    <form action={removeCampaignRecipientGroup} autoComplete="off">
-                      <input type="hidden" name="id" value={group.id} />
-                      <input type="hidden" name="campaign_id" value={campaign.id} />
-                      <ConfirmSubmitButton
-                        label="Remove"
-                        confirmMessage={`Remove recipient group “${group.name}”?`}
-                        className="btn btn-ghost"
-                      />
-                    </form>
-                  </td>
+                  {locked ? null : (
+                    <td>
+                      <form action={removeCampaignRecipientGroup} autoComplete="off">
+                        <input type="hidden" name="id" value={group.id} />
+                        <input type="hidden" name="campaign_id" value={campaign.id} />
+                        <ConfirmSubmitButton
+                          label="Remove"
+                          confirmMessage={`Remove recipient group “${group.name}”?`}
+                          className="btn btn-ghost"
+                        />
+                      </form>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
         )}
 
-        <form
-          action={addCampaignRecipientGroup}
-          className="stack"
-          style={{
-            padding: "1rem",
-            borderRadius: 14,
-            border: "1px dashed var(--line)",
-            background: "rgba(196, 123, 45, 0.06)",
-          }}
-          autoComplete="off"
-        >
-          <input type="hidden" name="campaign_id" value={campaign.id} />
-          <h3 style={{ margin: 0, fontSize: "1rem" }}>Add placeholder group</h3>
-          <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
-            Name the intended audience for planning. No contacts are attached.
-          </p>
-          <div className="form-grid">
-            <div className="field">
-              <label htmlFor="group_name">Group name</label>
-              <input
-                id="group_name"
-                name="name"
-                required
-                placeholder="e.g. Past landscaping clients"
-                autoComplete="off"
-              />
+        {locked ? null : (
+          <form
+            action={addCampaignRecipientGroup}
+            className="stack"
+            style={{
+              padding: "1rem",
+              borderRadius: 14,
+              border: "1px dashed var(--line)",
+              background: "rgba(196, 123, 45, 0.06)",
+            }}
+            autoComplete="off"
+          >
+            <input type="hidden" name="campaign_id" value={campaign.id} />
+            <h3 style={{ margin: 0, fontSize: "1rem" }}>Add placeholder group</h3>
+            <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
+              Name the intended audience for planning. No contacts are attached.
+            </p>
+            <div className="form-grid">
+              <div className="field">
+                <label htmlFor="group_name">Group name</label>
+                <input
+                  id="group_name"
+                  name="name"
+                  required
+                  placeholder="e.g. Past landscaping clients"
+                  autoComplete="off"
+                />
+              </div>
+              <div className="field" style={{ gridColumn: "1 / -1" }}>
+                <label htmlFor="group_description">Description</label>
+                <textarea
+                  id="group_description"
+                  name="description"
+                  rows={2}
+                  placeholder="Who this group will represent once sourcing exists"
+                  autoComplete="off"
+                />
+              </div>
             </div>
-            <div className="field" style={{ gridColumn: "1 / -1" }}>
-              <label htmlFor="group_description">Description</label>
-              <textarea
-                id="group_description"
-                name="description"
-                rows={2}
-                placeholder="Who this group will represent once sourcing exists"
-                autoComplete="off"
-              />
+            <div>
+              <button className="btn btn-secondary" type="submit">
+                Add placeholder group
+              </button>
             </div>
-          </div>
-          <div>
-            <button className="btn btn-secondary" type="submit">
-              Add placeholder group
-            </button>
-          </div>
-        </form>
+          </form>
+        )}
       </section>
 
       <section className="panel animate-rise stagger-3" style={{ padding: "1.25rem" }}>

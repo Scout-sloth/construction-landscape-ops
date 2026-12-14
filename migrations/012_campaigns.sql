@@ -9,7 +9,7 @@ create table if not exists live.campaigns (
   id text primary key,
   name text not null,
   status text not null default 'draft'
-    check (status in ('draft', 'active', 'paused', 'completed')),
+    check (status in ('draft', 'ready_to_launch', 'active', 'paused', 'completed')),
   start_date date,
   end_date date,
   notes text not null default '',
@@ -25,7 +25,7 @@ create table if not exists sandbox.campaigns (
   id text primary key,
   name text not null,
   status text not null default 'draft'
-    check (status in ('draft', 'active', 'paused', 'completed')),
+    check (status in ('draft', 'ready_to_launch', 'active', 'paused', 'completed')),
   start_date date,
   end_date date,
   notes text not null default '',

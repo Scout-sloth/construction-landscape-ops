@@ -23,7 +23,7 @@ async function CampaignsContent() {
       <PageHeader
         eyebrow="Campaigns"
         title="Advertising campaigns"
-        description="Plan timed multi-channel campaigns. Email communications attach from the asset library; recipient groups are placeholders until sourcing lands."
+        description="Plan timed multi-channel campaigns. Mark Ready to launch to lock audiences and kickoff fields; start/end dates then drive Active and Completed automatically. Draft never auto-starts."
         actions={
           <Link className="btn" href="/campaigns/new">
             New campaign
