@@ -19,7 +19,7 @@ export async function GET(_request: Request, context: RouteContext) {
   const { dataset } = await context.params;
   if (!isExportDataset(dataset)) {
     return NextResponse.json(
-      { error: "Unknown export. Use clients, projects, or campaigns." },
+      { error: "Unknown export. Use clients or projects." },
       { status: 404 },
     );
   }

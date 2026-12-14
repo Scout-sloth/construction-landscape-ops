@@ -4,13 +4,9 @@ import { envSql, sharedTables } from "../repo";
 import { ensureSeedData } from "../seed";
 import type { AppEnvironment } from "../types";
 
-export type ExportDataset = "clients" | "projects" | "campaigns";
+export type ExportDataset = "clients" | "projects";
 
-export const EXPORT_DATASETS: ExportDataset[] = [
-  "clients",
-  "projects",
-  "campaigns",
-];
+export const EXPORT_DATASETS: ExportDataset[] = ["clients", "projects"];
 
 export function isExportDataset(value: string): value is ExportDataset {
   return (EXPORT_DATASETS as string[]).includes(value);
@@ -25,7 +21,6 @@ type ClientInteractionExportRow = {
   phone: string;
   status: string;
   pipeline_stage: string;
-  campaign_name: string | null;
   client_notes: string;
   client_created_at: string;
   client_updated_at: string;
@@ -52,25 +47,6 @@ type ProjectExportRow = {
   updated_at: string;
 };
 
-type CampaignExportRow = {
-  environment: AppEnvironment;
-  id: string;
-  name: string;
-  channels: string[] | string;
-  budget: string | number;
-  start_date: string | null;
-  outreach_scheduled_on: string | null;
-  end_date: string | null;
-  status: string;
-  notes: string;
-  emails_sent: number;
-  responses_received: number;
-  lead_count: number;
-  created_by: string;
-  created_at: string;
-  updated_at: string;
-};
-
 /**
  * Clients plus interaction history for the active session environment only
  * (liveuser → live schema, sandboxuser → sandbox schema).
@@ -88,7 +64,6 @@ export async function exportClientInteractionRows() {
              c.phone,
              c.status,
              c.pipeline_stage,
-             cam.name as campaign_name,
              c.notes as client_notes,
              c.created_at as client_created_at,
              c.updated_at as client_updated_at,
@@ -99,7 +74,6 @@ export async function exportClientInteractionRows() {
              i.created_by as interaction_created_by,
              i.created_at as interaction_created_at
            from ${t.contacts} c
-           left join ${t.campaigns} cam on cam.id = c.campaign_id
            left join ${t.contact_interactions} i on i.contact_id = c.id
            order by c.name asc, i.occurred_at desc nulls last, i.created_at desc nulls last`,
     params: [environment],
@@ -136,37 +110,6 @@ export async function exportProjectRows() {
   }));
 }
 
-/** Campaigns for the active session environment only. */
-export async function exportCampaignRows() {
-  await ensureSeedData();
-  return envSql<CampaignExportRow>((t, environment) => ({
-    text: `select
-             $1::text as environment,
-             c.id,
-             c.name,
-             c.channels,
-             c.budget,
-             c.start_date,
-             c.outreach_scheduled_on,
-             c.end_date,
-             c.status,
-             c.notes,
-             c.emails_sent,
-             c.responses_received,
-             (
-               select count(*)::int
-               from ${t.contacts} ct
-               where ct.campaign_id = c.id
-             ) as lead_count,
-             c.created_by,
-             c.created_at,
-             c.updated_at
-           from ${t.campaigns} c
-           order by c.updated_at desc`,
-    params: [environment],
-  }));
-}
-
 export async function buildExportCsv(
   dataset: ExportDataset,
 ): Promise<{ filename: string; csv: string; environment: AppEnvironment }> {
@@ -185,7 +128,6 @@ export async function buildExportCsv(
         "phone",
         "status",
         "pipeline_stage",
-        "campaign_name",
         "client_notes",
         "client_created_at",
         "client_updated_at",
@@ -205,7 +147,6 @@ export async function buildExportCsv(
         row.phone,
         row.status,
         row.pipeline_stage,
-        row.campaign_name,
         row.client_notes,
         row.client_created_at,
         row.client_updated_at,
@@ -224,61 +165,18 @@ export async function buildExportCsv(
     };
   }
 
-  if (dataset === "projects") {
-    const rows = await exportProjectRows();
-    const csv = toCsv(
-      [
-        "environment",
-        "id",
-        "name",
-        "contact_name",
-        "template_name",
-        "status",
-        "address",
-        "notes",
-        "active_stage",
-        "created_by",
-        "created_at",
-        "updated_at",
-      ],
-      rows.map((row) => [
-        row.environment,
-        row.id,
-        row.name,
-        row.contact_name,
-        row.template_name,
-        row.status,
-        row.address,
-        row.notes,
-        row.active_stage,
-        row.created_by,
-        row.created_at,
-        row.updated_at,
-      ]),
-    );
-    return {
-      environment,
-      filename: `plotline-${environment}-projects-${stamp}.csv`,
-      csv,
-    };
-  }
-
-  const rows = await exportCampaignRows();
+  const rows = await exportProjectRows();
   const csv = toCsv(
     [
       "environment",
       "id",
       "name",
-      "channels",
-      "budget",
-      "start_date",
-      "outreach_scheduled_on",
-      "end_date",
+      "contact_name",
+      "template_name",
       "status",
+      "address",
       "notes",
-      "emails_sent",
-      "responses_received",
-      "lead_count",
+      "active_stage",
       "created_by",
       "created_at",
       "updated_at",
@@ -287,16 +185,12 @@ export async function buildExportCsv(
       row.environment,
       row.id,
       row.name,
-      Array.isArray(row.channels) ? row.channels.join("|") : String(row.channels ?? ""),
-      row.budget,
-      row.start_date,
-      row.outreach_scheduled_on,
-      row.end_date,
+      row.contact_name,
+      row.template_name,
       row.status,
+      row.address,
       row.notes,
-      row.emails_sent,
-      row.responses_received,
-      row.lead_count,
+      row.active_stage,
       row.created_by,
       row.created_at,
       row.updated_at,
@@ -304,7 +198,7 @@ export async function buildExportCsv(
   );
   return {
     environment,
-    filename: `plotline-${environment}-campaigns-${stamp}.csv`,
+    filename: `plotline-${environment}-projects-${stamp}.csv`,
     csv,
   };
 }

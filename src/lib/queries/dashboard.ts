@@ -6,15 +6,12 @@ export async function getDashboardStats() {
   await ensureSeedData();
   const shared = sharedTables();
 
-  const [contacts, projects, campaigns, followUps] = await Promise.all([
+  const [contacts, projects, followUps] = await Promise.all([
     envSql<{ count: string }>((t) => ({
       text: `select count(*)::text as count from ${t.contacts}`,
     })),
     envSql<{ count: string }>((t) => ({
       text: `select count(*)::text as count from ${t.projects} where status = 'active'`,
-    })),
-    envSql<{ count: string }>((t) => ({
-      text: `select count(*)::text as count from ${t.campaigns} where status = 'active'`,
     })),
     envSql<{ count: string }>((t) => ({
       text: `select count(*)::text as count from ${t.follow_ups} where status = 'open'`,
@@ -31,9 +28,8 @@ export async function getDashboardStats() {
   );
 
   const recentContacts = await envSql<Contact>((t, environment) => ({
-    text: `select c.*, cam.name as campaign_name, $1::text as environment
+    text: `select c.*, $1::text as environment
            from ${t.contacts} c
-           left join ${t.campaigns} cam on cam.id = c.campaign_id
            order by c.updated_at desc
            limit 5`,
     params: [environment],
@@ -76,7 +72,6 @@ export async function getDashboardStats() {
     counts: {
       contacts: Number(contacts[0]?.count ?? 0),
       projects: Number(projects[0]?.count ?? 0),
-      campaigns: Number(campaigns[0]?.count ?? 0),
       followUps: Number(followUps[0]?.count ?? 0),
     },
     pipeline,

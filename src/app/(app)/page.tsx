@@ -39,17 +39,16 @@ async function Overview() {
       />
 
       <section
-        className="animate-rise stagger-1 responsive-4"
+        className="animate-rise stagger-1 responsive-3"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+          gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
           gap: "0.9rem",
         }}
       >
         {[
           { label: "Contacts", value: data.counts.contacts },
           { label: "Active projects", value: data.counts.projects },
-          { label: "Live campaigns", value: data.counts.campaigns },
           { label: "Open follow-ups", value: data.counts.followUps },
         ].map((item) => (
           <div key={item.label} className="panel" style={{ padding: "1.1rem 1.2rem" }}>

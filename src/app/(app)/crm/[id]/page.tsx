@@ -11,7 +11,6 @@ import {
 import { sendContactEmail } from "@/actions/email";
 import { PageHeader } from "@/components/page-header";
 import { isEmailConfigured } from "@/lib/email";
-import { listCampaigns } from "@/lib/queries/campaigns";
 import {
   getContact,
   listFollowUpsForContact,
@@ -65,14 +64,12 @@ async function ContactDetail({
   reason?: string;
 }) {
   await connection();
-  const [contact, followUps, interactions, campaigns, templates] =
-    await Promise.all([
-      getContact(id),
-      listFollowUpsForContact(id),
-      listInteractionsForContact(id),
-      listCampaigns(),
-      listTemplates(),
-    ]);
+  const [contact, followUps, interactions, templates] = await Promise.all([
+    getContact(id),
+    listFollowUpsForContact(id),
+    listInteractionsForContact(id),
+    listTemplates(),
+  ]);
   if (!contact) notFound();
   const defaultOccurredAt = localDateTimeInputValue();
   const emailConfigured = isEmailConfigured();
@@ -146,22 +143,6 @@ async function ContactDetail({
                   {PIPELINE_STAGES.map((stage) => (
                     <option key={stage.id} value={stage.id}>
                       {stage.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="field" style={{ gridColumn: "1 / -1" }}>
-                <label htmlFor="campaign_id">Campaign</label>
-                <select
-                  id="campaign_id"
-                  name="campaign_id"
-                  defaultValue={contact.campaign_id ?? ""}
-                  autoComplete="off"
-                >
-                  <option value="">None</option>
-                  {campaigns.map((campaign) => (
-                    <option key={campaign.id} value={campaign.id}>
-                      {campaign.name}
                     </option>
                   ))}
                 </select>

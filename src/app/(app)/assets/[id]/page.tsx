@@ -41,7 +41,7 @@ async function AssetDetail({ id }: { id: string }) {
       <PageHeader
         eyebrow={`Assets · ${formatAssetType(asset.asset_type)}`}
         title={asset.name}
-        description="Edit this asset. Campaigns that already added it keep their scheduled outreach copy until you edit that outreach."
+        description="Edit this reusable asset. Changes apply wherever the asset is used next."
         actions={
           <Link className="btn btn-secondary" href="/assets">
             All assets
@@ -144,7 +144,7 @@ async function AssetDetail({ id }: { id: string }) {
           Delete
         </h2>
         <p className="muted" style={{ marginTop: 0 }}>
-          Removes the asset and any campaign links to it.
+          Permanently removes this asset from the library.
         </p>
         <form action={deleteAsset} autoComplete="off">
           <input type="hidden" name="id" value={asset.id} />

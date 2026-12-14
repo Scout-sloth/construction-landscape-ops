@@ -18,13 +18,6 @@ const EXPORTS = [
       "Project records with client name, template, status, address, and active stage.",
     filenameHint: "plotline-{env}-projects-*.csv",
   },
-  {
-    href: "/api/export/campaigns",
-    title: "Campaigns",
-    description:
-      "Campaign records with channel, budget, dates, status, and lead counts.",
-    filenameHint: "plotline-{env}-campaigns-*.csv",
-  },
 ] as const;
 
 export default function ExportsPage() {

@@ -51,7 +51,6 @@ async function CrmContent() {
                 <th>Address</th>
                 <th>Status</th>
                 <th>Pipeline</th>
-                <th>Campaign</th>
               </tr>
             </thead>
             <tbody>
@@ -68,7 +67,6 @@ async function CrmContent() {
                     {PIPELINE_STAGES.find((stage) => stage.id === contact.pipeline_stage)
                       ?.label ?? contact.pipeline_stage}
                   </td>
-                  <td className="muted">{contact.campaign_name || "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -99,7 +97,6 @@ async function CrmContent() {
                   </Link>
                   <p className="muted" style={{ margin: "0.25rem 0 0.55rem", fontSize: "0.88rem" }}>
                     {contact.company || contact.email || "No address"}
-                    {contact.campaign_name ? ` · ${contact.campaign_name}` : ""}
                   </p>
                   <form action={updateContactStage} className="row wrap" autoComplete="off">
                     <input type="hidden" name="id" value={contact.id} />

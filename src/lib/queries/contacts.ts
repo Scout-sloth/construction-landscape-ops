@@ -6,9 +6,8 @@ import type { Contact, ContactInteraction, FollowUp, PipelineStage } from "../ty
 export async function listContacts() {
   await ensureSeedData();
   return envSql<Contact>((t, environment) => ({
-    text: `select c.*, cam.name as campaign_name, $1::text as environment
+    text: `select c.*, $1::text as environment
            from ${t.contacts} c
-           left join ${t.campaigns} cam on cam.id = c.campaign_id
            order by c.updated_at desc`,
     params: [environment],
   }));
@@ -17,9 +16,8 @@ export async function listContacts() {
 export async function getContact(id: string) {
   await ensureSeedData();
   const rows = await envSql<Contact>((t, environment) => ({
-    text: `select c.*, cam.name as campaign_name, $2::text as environment
+    text: `select c.*, $2::text as environment
            from ${t.contacts} c
-           left join ${t.campaigns} cam on cam.id = c.campaign_id
            where c.id = $1`,
     params: [id, environment],
   }));

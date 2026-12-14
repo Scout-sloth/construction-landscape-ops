@@ -1,6 +1,6 @@
 # Plotline
 
-Admin workspace for construction and landscaping operations: CRM pipeline, reusable project lifecycle templates, campaign intake, and integration stubs.
+Admin workspace for construction and landscaping operations: CRM pipeline, reusable project lifecycle templates, asset library, and integration stubs.
 
 ## Stack
 
@@ -12,8 +12,8 @@ Admin workspace for construction and landscaping operations: CRM pipeline, reusa
 
 - **CRM** — contacts, pipeline stages, follow-ups, convert to project
 - **Projects** — construction & landscaping stage templates, advance to completion
-- **Campaigns** — staged workflow (define → channels/messages → begin → track → conclude), email outreach, response metrics, templates + assets
-- **Exports** — CSV download for clients (+ interactions), projects, and campaigns (session environment only)
+- **Assets** — shared reusable email/SMS/flyer (and custom) content library
+- **Exports** — CSV download for clients (+ interactions) and projects (session environment only)
 - **Integrations** — Resend email (env-configured), SMS/SharePoint stubs
 
 ## Live vs Sandbox
@@ -22,9 +22,9 @@ Transactional data lives in separate Postgres schemas with mirrored tables:
 
 | Schema | Tables |
 | --- | --- |
-| `live` | `campaigns`, `campaign_stages`, `campaign_responses`, `campaign_assets`, `campaign_outreaches`, `contacts`, `projects`, `project_stages`, `follow_ups`, `contact_interactions` |
+| `live` | `contacts`, `projects`, `project_stages`, `follow_ups`, `contact_interactions` |
 | `sandbox` | same mirrored set |
-| `public` (shared) | `users`, `workflow_templates`, `workflow_template_stages`, `campaign_templates`, `assets`, `integrations` |
+| `public` (shared) | `users`, `workflow_templates`, `workflow_template_stages`, `assets`, `integrations` |
 
 App queries go through `src/lib/repo.ts` (`envSql` / `tablesFor`) so the same code path targets the active environment’s schema. Owner accounts are locked to **live**; Dev accounts to **sandbox**.
 

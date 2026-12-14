@@ -18,7 +18,7 @@ const outfit = Outfit({
 export const metadata: Metadata = {
   title: "Plotline · Construction & Landscape Ops",
   description:
-    "Admin workspace for CRM, project workflows, campaigns, and integration stubs.",
+    "Admin workspace for CRM, project workflows, assets, and integration stubs.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -66,7 +66,7 @@ export function AppShell({
               fontSize: "0.92rem",
             }}
           >
-            Admin workspace for leads, jobs, and campaign intake.
+            Admin workspace for leads, jobs, and operations.
           </p>
         </div>
 

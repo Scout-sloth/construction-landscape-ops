@@ -19,24 +19,13 @@ function str(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
 }
 
-async function assertCampaignInEnv(campaignId: string | null) {
-  if (!campaignId) return;
-  const rows = await envSql<{ id: string }>((t) => ({
-    text: `select id from ${t.campaigns} where id = $1`,
-    params: [campaignId],
-  }));
-  if (!rows[0]) throw new Error("Campaign not found in this environment");
-}
-
 export async function createContact(formData: FormData) {
   const viewer = await requireViewer();
   const id = newId();
-  const campaignId = str(formData, "campaign_id") || null;
-  await assertCampaignInEnv(campaignId);
   await envSql((t) => ({
     text: `insert into ${t.contacts}
-      (id, name, company, email, phone, status, pipeline_stage, campaign_id, notes, created_by)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      (id, name, company, email, phone, status, pipeline_stage, notes, created_by)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
     params: [
       id,
       str(formData, "name") || "Untitled lead",
@@ -45,7 +34,6 @@ export async function createContact(formData: FormData) {
       str(formData, "phone"),
       (str(formData, "status") as ContactStatus) || "prospect",
       (str(formData, "pipeline_stage") as PipelineStage) || "new",
-      campaignId,
       str(formData, "notes"),
       viewer.sub,
     ],
@@ -53,7 +41,6 @@ export async function createContact(formData: FormData) {
   revalidatePath("/");
   revalidatePath("/crm");
   revalidatePath("/crm/new");
-  if (campaignId) revalidatePath(`/campaigns/${campaignId}`);
   redirect(`/crm/${id}`);
 }
 
@@ -86,12 +73,10 @@ export async function updateContactStage(formData: FormData) {
 export async function updateContact(formData: FormData) {
   await requireViewer();
   const id = str(formData, "id");
-  const campaignId = str(formData, "campaign_id") || null;
-  await assertCampaignInEnv(campaignId);
   await envSql((t) => ({
     text: `update ${t.contacts} set
       name = $2, company = $3, email = $4, phone = $5,
-      status = $6, pipeline_stage = $7, campaign_id = $8, notes = $9,
+      status = $6, pipeline_stage = $7, notes = $8,
       updated_at = now()
      where id = $1`,
     params: [
@@ -102,7 +87,6 @@ export async function updateContact(formData: FormData) {
       str(formData, "phone"),
       str(formData, "status"),
       str(formData, "pipeline_stage"),
-      campaignId,
       str(formData, "notes"),
     ],
   }));

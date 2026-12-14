@@ -2,26 +2,13 @@
  * Idempotent migrations can be marked applied in schema_migrations while
  * relations are still missing (stale long-lived PGlite, interrupted apply,
  * or concurrent writers). Re-exec the SQL when sentinel tables are absent.
+ *
+ * After 011_drop_campaigns, do not sentinel campaign_* tables — repairing
+ * 007/009/010 would recreate them. Assets remain via 008's public.assets
+ * sentinel only.
  */
 export const MIGRATION_SENTINELS = {
-  "007_campaign_lifecycle.sql": [
-    ["public", "campaign_templates"],
-    ["live", "campaign_responses"],
-    ["sandbox", "campaign_responses"],
-  ],
-  "008_campaign_assets.sql": [
-    ["public", "assets"],
-    ["live", "campaign_assets"],
-    ["sandbox", "campaign_assets"],
-  ],
-  "009_campaign_stages.sql": [
-    ["live", "campaign_stages"],
-    ["sandbox", "campaign_stages"],
-  ],
-  "010_campaign_outreaches.sql": [
-    ["live", "campaign_outreaches"],
-    ["sandbox", "campaign_outreaches"],
-  ],
+  "008_campaign_assets.sql": [["public", "assets"]],
 };
 
 /**

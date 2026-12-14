@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
 import { newId } from "@/lib/db";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
-import { envSql, sharedTables, sql } from "@/lib/repo";
+import { envSql } from "@/lib/repo";
 
 function str(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
@@ -175,102 +175,6 @@ export async function sendContactEmail(formData: FormData) {
   revalidatePath("/crm");
   revalidatePath(`/crm/${contactId}`);
   redirect(`/crm/${contactId}?email=sent`);
-}
-
-/**
- * Campaign send: pick one or more clients; each To address is loaded from
- * that client record's email field (never free-typed).
- */
-export async function sendCampaignEmails(formData: FormData) {
-  const viewer = await requireViewer();
-  const campaignId = str(formData, "campaign_id");
-  if (!campaignId) throw new Error("Campaign is required");
-
-  if (!isEmailConfigured()) {
-    redirect(`/campaigns/${campaignId}?email=error&reason=not_configured`);
-  }
-
-  const assetId = str(formData, "email_asset_id");
-  const contactIds = formData
-    .getAll("contact_ids")
-    .map((value) => String(value).trim())
-    .filter(Boolean);
-
-  if (contactIds.length === 0) {
-    redirect(`/campaigns/${campaignId}?email=error&reason=missing_clients`);
-  }
-  if (!assetId) {
-    redirect(`/campaigns/${campaignId}?email=error&reason=missing_fields`);
-  }
-
-  const shared = sharedTables();
-  const assets = await sql<{ subject: string; body: string; asset_type: string }>(
-    `select subject, body, asset_type from ${shared.assets} where id = $1`,
-    [assetId],
-  );
-  const asset = assets[0];
-  if (!asset || asset.asset_type !== "email") {
-    redirect(`/campaigns/${campaignId}?email=error&reason=missing_fields`);
-  }
-  const subject = asset.subject.trim();
-  const body = asset.body.trim();
-  if (!subject || !body) {
-    redirect(`/campaigns/${campaignId}?email=error&reason=missing_fields`);
-  }
-
-  let sent = 0;
-  let failed = 0;
-  let missingTo = 0;
-
-  for (const contactId of contactIds) {
-    const contact = await loadContactRecipient(contactId);
-    if (!contact) {
-      failed += 1;
-      continue;
-    }
-    if (!contact.email.trim()) {
-      missingTo += 1;
-      continue;
-    }
-    const result = await deliverToContact({
-      contact,
-      subject,
-      body,
-      createdBy: viewer.sub,
-    });
-    if (result.ok) {
-      sent += 1;
-      revalidatePath(`/crm/${contact.id}`);
-    } else {
-      failed += 1;
-    }
-  }
-
-  if (sent > 0) {
-    await envSql((t) => ({
-      text: `update ${t.campaigns}
-             set emails_sent = emails_sent + $2,
-                 message_subject = $3,
-                 message_body = $4,
-                 updated_at = now()
-             where id = $1`,
-      params: [campaignId, sent, subject, body],
-    }));
-  }
-
-  revalidatePath("/crm");
-  revalidatePath("/campaigns");
-  revalidatePath(`/campaigns/${campaignId}`);
-
-  if (sent === 0) {
-    const reason =
-      missingTo > 0 && failed === 0 ? "missing_to" : "send_failed";
-    redirect(`/campaigns/${campaignId}?email=error&reason=${reason}`);
-  }
-
-  redirect(
-    `/campaigns/${campaignId}?email=sent&sent=${sent}&failed=${failed}`,
-  );
 }
 
 /**

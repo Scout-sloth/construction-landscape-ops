@@ -21,7 +21,7 @@ async function NewAssetContent() {
       <PageHeader
         eyebrow="Assets · New"
         title="New asset"
-        description="Add reusable email, SMS, flyer, or custom content. Campaigns add these as scheduleable outreaches."
+        description="Add reusable email, SMS, flyer, or custom content to the shared library."
         actions={
           <Link className="btn btn-secondary" href="/assets">
             Back to assets

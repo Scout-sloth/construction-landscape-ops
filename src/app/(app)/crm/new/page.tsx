@@ -3,7 +3,6 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { createContact } from "@/actions/contacts";
 import { PageHeader } from "@/components/page-header";
-import { listCampaigns } from "@/lib/queries/campaigns";
 import { PIPELINE_STAGES } from "@/lib/types";
 
 export default function NewClientPage() {
@@ -16,7 +15,6 @@ export default function NewClientPage() {
 
 async function NewClientContent() {
   await connection();
-  const campaigns = await listCampaigns();
 
   return (
     <div className="stack">
@@ -59,17 +57,6 @@ async function NewClientContent() {
                 {PIPELINE_STAGES.map((stage) => (
                   <option key={stage.id} value={stage.id}>
                     {stage.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="campaign_id">Source campaign</label>
-              <select id="campaign_id" name="campaign_id" defaultValue="" autoComplete="off">
-                <option value="">None</option>
-                {campaigns.map((campaign) => (
-                  <option key={campaign.id} value={campaign.id}>
-                    {campaign.name}
                   </option>
                 ))}
               </select>

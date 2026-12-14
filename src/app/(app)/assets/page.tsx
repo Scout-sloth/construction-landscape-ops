@@ -31,8 +31,8 @@ async function AssetsContent({
     <div className="stack">
       <PageHeader
         eyebrow="Assets"
-        title="Campaign asset library"
-        description="Reusable email templates, SMS messages, flyers, and custom types. Campaigns add these as scheduled channel messages."
+        title="Asset library"
+        description="Reusable email templates, SMS messages, flyers, and custom content types."
         actions={
           <Link className="btn" href="/assets/new">
             New asset
