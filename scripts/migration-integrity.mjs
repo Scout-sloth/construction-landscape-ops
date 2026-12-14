@@ -3,12 +3,20 @@
  * relations are still missing (stale long-lived PGlite, interrupted apply,
  * or concurrent writers). Re-exec the SQL when sentinel tables are absent.
  *
- * After 011_drop_campaigns, do not sentinel campaign_* tables — repairing
+ * After 011_drop_campaigns, do not sentinel old campaign_* tables — repairing
  * 007/009/010 would recreate them. Assets remain via 008's public.assets
- * sentinel only.
+ * sentinel only. Fresh campaigns are repaired via 012_campaigns.sql.
  */
 export const MIGRATION_SENTINELS = {
   "008_campaign_assets.sql": [["public", "assets"]],
+  "012_campaigns.sql": [
+    ["live", "campaigns"],
+    ["sandbox", "campaigns"],
+    ["live", "campaign_communications"],
+    ["sandbox", "campaign_communications"],
+    ["live", "campaign_recipient_groups"],
+    ["sandbox", "campaign_recipient_groups"],
+  ],
 };
 
 /**

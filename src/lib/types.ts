@@ -14,6 +14,10 @@ export type Trade = "construction" | "landscaping";
 export type FollowUpStatus = "open" | "done";
 export type InteractionType = "call" | "email" | "note" | "meeting";
 export type IntegrationKey = "email" | "sms" | "sharepoint";
+export type CampaignStatus = "draft" | "active" | "paused" | "completed";
+/** Delivery channel for a planned campaign communication. Email now; others later. */
+export type CampaignChannel = "email" | "sms" | "social" | "print" | (string & {});
+export type RecipientGroupSourceKind = "placeholder";
 
 /**
  * Built-in asset kinds. Stored as free text so custom types can be added
@@ -127,6 +131,52 @@ export type Integration = {
   updated_at: string;
 };
 
+/** Timed advertising campaign (env-scoped). */
+export type Campaign = {
+  id: string;
+  name: string;
+  status: CampaignStatus;
+  start_date: string | null;
+  end_date: string | null;
+  notes: string;
+  environment: AppEnvironment;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  communication_count?: number;
+  recipient_group_count?: number;
+};
+
+/** Planned communication attached from an asset (channel extensible). */
+export type CampaignCommunication = {
+  id: string;
+  campaign_id: string;
+  asset_id: string | null;
+  asset_name?: string | null;
+  channel: CampaignChannel;
+  name: string;
+  subject: string;
+  body: string;
+  scheduled_on: string | null;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+};
+
+/**
+ * Target recipient group. source_kind is always `placeholder` until real
+ * audience sourcing lands — do not treat these as live CRM segments.
+ */
+export type CampaignRecipientGroup = {
+  id: string;
+  campaign_id: string;
+  name: string;
+  description: string;
+  source_kind: RecipientGroupSourceKind;
+  sort_order: number;
+  created_at: string;
+};
+
 export const PIPELINE_STAGES: { id: PipelineStage; label: string }[] = [
   { id: "new", label: "New" },
   { id: "contacted", label: "Contacted" },
@@ -176,4 +226,38 @@ export function parseAssetMetadata(
     }
   }
   return {};
+}
+
+export const CAMPAIGN_STATUSES: { id: CampaignStatus; label: string }[] = [
+  { id: "draft", label: "Draft" },
+  { id: "active", label: "Active" },
+  { id: "paused", label: "Paused" },
+  { id: "completed", label: "Completed" },
+];
+
+/** Channels available in the UI today. Schema accepts other text values later. */
+export const CAMPAIGN_CHANNEL_OPTIONS: {
+  id: string;
+  label: string;
+  available: boolean;
+}[] = [
+  { id: "email", label: "Email", available: true },
+  { id: "sms", label: "SMS", available: false },
+  { id: "social", label: "Social", available: false },
+  { id: "print", label: "Print delivery", available: false },
+];
+
+export const CAMPAIGN_CHANNEL_LABELS: Record<string, string> = Object.fromEntries(
+  CAMPAIGN_CHANNEL_OPTIONS.map((option) => [option.id, option.label]),
+);
+
+export function formatCampaignChannel(channel: string | null | undefined): string {
+  const key = (channel ?? "").trim();
+  if (!key) return "Channel";
+  return CAMPAIGN_CHANNEL_LABELS[key] ?? key;
+}
+
+export function formatCampaignStatus(status: string | null | undefined): string {
+  const key = (status ?? "").trim() as CampaignStatus;
+  return CAMPAIGN_STATUSES.find((item) => item.id === key)?.label ?? status ?? "—";
 }

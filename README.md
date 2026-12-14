@@ -1,6 +1,6 @@
 # Plotline
 
-Admin workspace for construction and landscaping operations: CRM pipeline, reusable project lifecycle templates, asset library, and integration stubs.
+Admin workspace for construction and landscaping operations: CRM pipeline, reusable project lifecycle templates, advertising campaigns, asset library, and integration stubs.
 
 ## Stack
 
@@ -12,6 +12,7 @@ Admin workspace for construction and landscaping operations: CRM pipeline, reusa
 
 - **CRM** — contacts, pipeline stages, follow-ups, convert to project
 - **Projects** — construction & landscaping stage templates, advance to completion
+- **Campaigns** — timed advertising campaigns with asset-based email communications and placeholder recipient groups
 - **Assets** — shared reusable email/SMS/flyer (and custom) content library
 - **Exports** — CSV download for clients (+ interactions) and projects (session environment only)
 - **Integrations** — Resend email (env-configured), SMS/SharePoint stubs
@@ -22,7 +23,7 @@ Transactional data lives in separate Postgres schemas with mirrored tables:
 
 | Schema | Tables |
 | --- | --- |
-| `live` | `contacts`, `projects`, `project_stages`, `follow_ups`, `contact_interactions` |
+| `live` | `contacts`, `projects`, `project_stages`, `follow_ups`, `contact_interactions`, `campaigns`, `campaign_communications`, `campaign_recipient_groups` |
 | `sandbox` | same mirrored set |
 | `public` (shared) | `users`, `workflow_templates`, `workflow_template_stages`, `assets`, `integrations` |
 

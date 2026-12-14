@@ -11,6 +11,9 @@ export type EnvTables = {
   project_stages: string;
   follow_ups: string;
   contact_interactions: string;
+  campaigns: string;
+  campaign_communications: string;
+  campaign_recipient_groups: string;
 };
 
 const SHARED = {
@@ -32,6 +35,9 @@ export function tablesFor(environment: AppEnvironment): EnvTables {
     project_stages: `${environment}.project_stages`,
     follow_ups: `${environment}.follow_ups`,
     contact_interactions: `${environment}.contact_interactions`,
+    campaigns: `${environment}.campaigns`,
+    campaign_communications: `${environment}.campaign_communications`,
+    campaign_recipient_groups: `${environment}.campaign_recipient_groups`,
   };
 }
 

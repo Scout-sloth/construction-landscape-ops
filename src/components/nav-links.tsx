@@ -7,6 +7,7 @@ const NAV = [
   { href: "/", label: "Overview" },
   { href: "/crm", label: "Clients" },
   { href: "/projects", label: "Projects" },
+  { href: "/campaigns", label: "Campaigns" },
   { href: "/assets", label: "Assets" },
   { href: "/exports", label: "Exports" },
   { href: "/integrations", label: "Integrations" },

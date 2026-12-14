@@ -47,11 +47,20 @@ export async function sql<T = Record<string, unknown>>(
  * missing (stale PGlite process / interrupted apply). Re-exec when absent.
  */
 /**
- * After 011_drop_campaigns, do not sentinel campaign_* tables — repairing
+ * After 011_drop_campaigns, do not sentinel old campaign_* tables — repairing
  * 007/009/010 would recreate them. Assets remain via 008's public.assets only.
+ * Fresh campaigns live in 012_campaigns.sql.
  */
 const MIGRATION_SENTINELS: Record<string, Array<[string, string]>> = {
   "008_campaign_assets.sql": [["public", "assets"]],
+  "012_campaigns.sql": [
+    ["live", "campaigns"],
+    ["sandbox", "campaigns"],
+    ["live", "campaign_communications"],
+    ["sandbox", "campaign_communications"],
+    ["live", "campaign_recipient_groups"],
+    ["sandbox", "campaign_recipient_groups"],
+  ],
 };
 
 async function repairMissingRelations(
