@@ -30,7 +30,7 @@ export const DEMO_CREDENTIALS = [
     username: "liveuser",
     password: "live123",
     role: "owner" as const,
-    displayName: "Owner",
+    displayName: "Prod",
     environment: "live" as const,
   },
   {
@@ -86,8 +86,12 @@ export async function ensureSeedUsers(): Promise<void> {
   }
 
   for (const cred of DEMO_CREDENTIALS) {
-    const existing = await sql<{ id: string; password_hash: string }>(
-      `select id, password_hash from ${users} where username = $1`,
+    const existing = await sql<{
+      id: string;
+      password_hash: string;
+      display_name: string;
+    }>(
+      `select id, password_hash, display_name from ${users} where username = $1`,
       [cred.username],
     );
     if (existing[0]) {
@@ -95,6 +99,12 @@ export async function ensureSeedUsers(): Promise<void> {
         await sql(
           `update ${users} set password_hash = $1 where username = $2`,
           [hashPassword(cred.password), cred.username],
+        );
+      }
+      if (existing[0].display_name !== cred.displayName) {
+        await sql(
+          `update ${users} set display_name = $1 where username = $2`,
+          [cred.displayName, cred.username],
         );
       }
       continue;

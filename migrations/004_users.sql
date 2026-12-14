@@ -1,4 +1,4 @@
--- Local username/password users with Owner (live) and Dev (sandbox) roles.
+-- Local username/password users with Prod/live (role owner) and Dev/sandbox roles.
 
 create table if not exists users (
   id text primary key,

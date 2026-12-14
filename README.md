@@ -6,7 +6,7 @@ Admin workspace for construction and landscaping operations: CRM pipeline, reusa
 
 - Next.js App Router + TypeScript
 - Postgres (or local PGlite when `DATABASE_URL` is unset)
-- Local username/password auth (Owner → live, Dev → sandbox)
+- Local username/password auth (Prod → live, Dev → sandbox)
 
 ## Modules
 
@@ -27,7 +27,7 @@ Transactional data lives in separate Postgres schemas with mirrored tables:
 | `sandbox` | same mirrored set |
 | `public` (shared) | `users`, `workflow_templates`, `workflow_template_stages`, `assets`, `integrations` |
 
-App queries go through `src/lib/repo.ts` (`envSql` / `tablesFor`) so the same code path targets the active environment’s schema. Owner accounts are locked to **live**; Dev accounts to **sandbox**.
+App queries go through `src/lib/repo.ts` (`envSql` / `tablesFor`) so the same code path targets the active environment’s schema. Prod accounts are locked to **live**; Dev accounts to **sandbox**.
 
 Local PGlite file: `.pglite/`. Migration `006_env_schemas.sql` moves legacy `environment`-column rows into the schemas.
 
@@ -41,7 +41,7 @@ env -u DATABASE_URL npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). Sign in with local demo users:
 
-- **Owner (live):** `liveuser` / `live123`
+- **Prod (live):** `liveuser` / `live123`
 - **Dev (sandbox):** `sandboxuser` / `sandbox123`
 
 ### Email (Resend)

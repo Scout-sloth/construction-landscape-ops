@@ -16,7 +16,8 @@ export function LoginForm() {
           name="username"
           autoComplete="off"
           required
-          placeholder="liveuser or sandboxuser"
+          defaultValue="sandboxuser"
+          placeholder="sandboxuser"
         />
       </label>
       <label className="stack" style={{ gap: "0.35rem" }}>
@@ -26,7 +27,8 @@ export function LoginForm() {
           type="password"
           autoComplete="new-password"
           required
-          placeholder="••••••••"
+          defaultValue="sandbox123"
+          placeholder="sandbox123"
         />
       </label>
       {state.error ? (

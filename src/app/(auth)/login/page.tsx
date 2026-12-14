@@ -51,7 +51,7 @@ function LoginScreen() {
             Sign in
           </h1>
           <p className="muted" style={{ margin: "0.5rem 0 0" }}>
-            Local username and password. Owner uses live data; Dev uses sandbox.
+            Local username and password. Prod uses live data; Dev uses sandbox.
           </p>
         </div>
 

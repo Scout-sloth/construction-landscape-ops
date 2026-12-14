@@ -21,7 +21,7 @@ export async function switchEnvironment(formData: FormData) {
   }
   if (!roleAllowsEnvironment(viewer.role, next)) {
     throw new Error(
-      `${viewer.role === "owner" ? "Owner" : "Dev"} may only use ${environmentForRole(viewer.role)} data`,
+      `${viewer.role === "owner" ? "Prod" : "Dev"} may only use ${environmentForRole(viewer.role)} data`,
     );
   }
   const jar = await cookies();

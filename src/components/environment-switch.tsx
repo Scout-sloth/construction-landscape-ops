@@ -16,7 +16,7 @@ export function EnvironmentSwitch({
 }) {
   const isSandbox = environment === "sandbox";
   const allowed = environmentForRole(role);
-  const roleLabel = role === "owner" ? "Owner" : "Dev";
+  const roleLabel = role === "owner" ? "Prod" : "Dev";
 
   return (
     <div

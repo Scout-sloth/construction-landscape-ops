@@ -17,7 +17,7 @@ export function AppShell({
   environment: AppEnvironment;
 }) {
   const isSandbox = environment === "sandbox";
-  const roleLabel = viewer.role === "owner" ? "Owner" : "Dev";
+  const roleLabel = viewer.role === "owner" ? "Prod" : "Dev";
 
   return (
     <div className="shell">

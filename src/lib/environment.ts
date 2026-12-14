@@ -21,7 +21,7 @@ export function isAppEnvironment(value: string): value is AppEnvironment {
 
 /**
  * Active data environment is forced by role:
- * Owner → live only, Dev → sandbox only.
+ * Prod → live only, Dev → sandbox only.
  * Cookie preference is ignored when a session is present.
  */
 export async function getActiveEnvironment(): Promise<AppEnvironment> {
