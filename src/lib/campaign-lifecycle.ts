@@ -26,17 +26,6 @@ export function isCampaignIdentityLocked(
   return audience?.status === "done";
 }
 
-/**
- * Notes lock once Define is left.
- * End date stays editable through In flight so the window can extend.
- */
-export function isCampaignDetailsLocked(
-  stages: Pick<CampaignStage, "stage_key" | "status">[],
-): boolean {
-  const define = stages.find((s) => s.stage_key === "define");
-  return define?.status === "done";
-}
-
 /** Recipient groups lock once Audience & communications is left. */
 export function isCampaignAudienceLocked(
   stages: Pick<CampaignStage, "stage_key" | "status">[],

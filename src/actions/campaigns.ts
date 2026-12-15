@@ -8,7 +8,6 @@ import {
   ensureCampaignStages,
   isCampaignAudienceLocked,
   isCampaignCommunicationsLocked,
-  isCampaignDetailsLocked,
   isCampaignEndDateLocked,
   isCampaignIdentityLocked,
   statusForActiveStage,
@@ -159,7 +158,6 @@ export async function updateCampaign(formData: FormData) {
   );
   const stages = await listStagesForCampaign(id);
   const identityLocked = isCampaignIdentityLocked(stages);
-  const detailsLocked = isCampaignDetailsLocked(stages);
   const endLocked = isCampaignEndDateLocked(stages);
   // Always normalize driver Date / ISO values before compare or persist.
   const existingStart = calendarDate(existing.start_date);
@@ -168,7 +166,8 @@ export async function updateCampaign(formData: FormData) {
   const name = identityLocked
     ? existing.name
     : str(formData, "name") || "Untitled campaign";
-  const notes = detailsLocked ? existing.notes : str(formData, "notes");
+  // Notes stay editable in every stage (Define through Closeout).
+  const notes = str(formData, "notes");
 
   // Locked identity fields may omit start_date from the form (name=undefined on
   // the visible input). Never read form dates for locked fields — use stored.

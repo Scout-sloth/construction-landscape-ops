@@ -17,7 +17,6 @@ import { PageHeader } from "@/components/page-header";
 import {
   isCampaignAudienceLocked,
   isCampaignCommunicationsLocked,
-  isCampaignDetailsLocked,
   isCampaignEndDateLocked,
   isCampaignIdentityLocked,
 } from "@/lib/campaign-lifecycle";
@@ -100,7 +99,6 @@ async function CampaignDetail({
   if (!campaign) notFound();
 
   const identityLocked = isCampaignIdentityLocked(stages);
-  const detailsLocked = isCampaignDetailsLocked(stages);
   const audienceLocked = isCampaignAudienceLocked(stages);
   const communicationsLocked = isCampaignCommunicationsLocked(stages);
   const endLocked = isCampaignEndDateLocked(stages);
@@ -136,15 +134,13 @@ async function CampaignDetail({
         </p>
       ) : null}
 
-      {identityLocked || detailsLocked || audienceLocked || communicationsLocked ? (
+      {identityLocked || audienceLocked || communicationsLocked || endLocked ? (
         <div className="lock-banner animate-rise" role="status">
           <strong>Stage locks</strong>
           <span className="muted">
             {identityLocked
               ? " Name and proposed start are locked after Audience & communications."
-              : detailsLocked
-                ? " Notes are locked after Define. Name and proposed start stay editable through Audience & communications."
-                : ""}
+              : ""}
             {audienceLocked
               ? " Recipient groups are locked after Audience & communications."
               : ""}
@@ -155,10 +151,8 @@ async function CampaignDetail({
                 : ""}
             {endLocked
               ? " End date is locked in Closeout & monitoring."
-              : detailsLocked
-                ? " End date stays editable through In flight."
-                : ""}
-            {" Closeout stays open for response monitoring."}
+              : ""}
+            {" Notes stay editable in every stage. Closeout stays open for response monitoring."}
           </span>
         </div>
       ) : null}
@@ -225,9 +219,6 @@ async function CampaignDetail({
                 />
               </>
             ) : null}
-            {detailsLocked ? (
-              <input type="hidden" name="notes" value={campaign.notes} />
-            ) : null}
             {endLocked ? (
               <input
                 type="hidden"
@@ -283,31 +274,22 @@ async function CampaignDetail({
                   autoComplete="off"
                 />
               </div>
-              <div
-                className={`field${detailsLocked ? " field-locked" : ""}`}
-                style={{ gridColumn: "1 / -1" }}
-              >
-                <label htmlFor="notes">
-                  Notes
-                  {detailsLocked ? <span className="lock-tag">Locked</span> : null}
-                </label>
+              <div className="field" style={{ gridColumn: "1 / -1" }}>
+                <label htmlFor="notes">Notes</label>
                 <textarea
                   id="notes"
-                  name={detailsLocked ? undefined : "notes"}
+                  name="notes"
                   rows={3}
                   defaultValue={campaign.notes}
-                  readOnly={detailsLocked}
                   autoComplete="off"
                 />
               </div>
             </div>
-            {!identityLocked || !detailsLocked || !endLocked ? (
-              <div>
-                <button className="btn" type="submit">
-                  Save changes
-                </button>
-              </div>
-            ) : null}
+            <div>
+              <button className="btn" type="submit">
+                Save changes
+              </button>
+            </div>
           </form>
         </div>
       </section>
