@@ -51,12 +51,25 @@ function stageErrorMessage(reason: string | undefined): string | null {
   }
 }
 
+function saveErrorMessage(reason: string | undefined): string | null {
+  switch (reason) {
+    case "end_before_start":
+      return "End date must be on or after the start date. Adjust the dates and Save again.";
+    case "invalid_date":
+      return "One of the dates is invalid. Use YYYY-MM-DD values and Save again.";
+    case "missing_dates":
+      return "Proposed start and end dates are required.";
+    default:
+      return null;
+  }
+}
+
 export default function CampaignDetailPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ stage?: string; reason?: string }>;
+  searchParams: Promise<{ stage?: string; save?: string; reason?: string }>;
 }) {
   return (
     <Suspense fallback={<p className="muted">Loading campaign…</p>}>
@@ -70,7 +83,7 @@ async function CampaignDetail({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ stage?: string; reason?: string }>;
+  searchParams: Promise<{ stage?: string; save?: string; reason?: string }>;
 }) {
   const { id } = await params;
   const query = await searchParams;
@@ -98,6 +111,9 @@ async function CampaignDetail({
       : "No date range yet";
   const stageError =
     query.stage === "error" ? stageErrorMessage(query.reason) : null;
+  const saveError =
+    query.save === "error" ? saveErrorMessage(query.reason) : null;
+  const bannerError = saveError || stageError;
 
   return (
     <div className="stack">
@@ -112,9 +128,9 @@ async function CampaignDetail({
         }
       />
 
-      {stageError ? (
+      {bannerError ? (
         <p className="badge badge-warn" role="alert" style={{ alignSelf: "flex-start" }}>
-          {stageError}
+          {bannerError}
         </p>
       ) : null}
 

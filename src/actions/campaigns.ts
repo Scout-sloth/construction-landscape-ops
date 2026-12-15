@@ -27,13 +27,24 @@ function str(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
 }
 
-function optionalDate(formData: FormData, key: string): string | null {
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+
+function isYmd(value: string | null | undefined): value is string {
+  return !!value && YMD.test(value);
+}
+
+/**
+ * Read a calendar date from the form. Empty → null (caller decides preserve vs require).
+ * Invalid shapes return an error reason instead of throwing (avoids Next overlays).
+ */
+function readFormDate(
+  formData: FormData,
+  key: string,
+): { value: string | null; error?: "invalid_date" } {
   const value = str(formData, key);
-  if (!value) return null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    throw new Error(`Invalid date for ${key}`);
-  }
-  return value;
+  if (!value) return { value: null };
+  if (!YMD.test(value)) return { value: null, error: "invalid_date" };
+  return { value };
 }
 
 /** Normalize Postgres `date` / Date / ISO string to YYYY-MM-DD (never locale String slice). */
@@ -41,11 +52,19 @@ function calendarDate(
   value: string | Date | null | undefined,
 ): string | null {
   const ymd = dateInputValue(value);
-  return ymd || null;
+  return isYmd(ymd) ? ymd : null;
 }
 
 function redirectCampaignStageError(campaignId: string, reason: string): never {
   redirect(`/campaigns/${campaignId}?stage=error&reason=${reason}`);
+}
+
+function redirectCampaignSaveError(campaignId: string, reason: string): never {
+  redirect(`/campaigns/${campaignId}?save=error&reason=${reason}`);
+}
+
+function redirectNewCampaignError(reason: string): never {
+  redirect(`/campaigns/new?error=${reason}`);
 }
 
 function revalidateCampaign(id?: string) {
@@ -96,13 +115,18 @@ export async function createCampaign(formData: FormData) {
   const viewer = await requireViewer();
   const id = newId();
   const name = str(formData, "name") || "Untitled campaign";
-  const startDate = optionalDate(formData, "start_date");
-  const endDate = optionalDate(formData, "end_date");
+  const startParsed = readFormDate(formData, "start_date");
+  const endParsed = readFormDate(formData, "end_date");
+  if (startParsed.error || endParsed.error) {
+    redirectNewCampaignError("invalid_date");
+  }
+  const startDate = startParsed.value;
+  const endDate = endParsed.value;
   if (!startDate || !endDate) {
-    throw new Error("Proposed start and end dates are required");
+    redirectNewCampaignError("missing_dates");
   }
   if (endDate < startDate) {
-    throw new Error("End date must be on or after start date");
+    redirectNewCampaignError("end_before_start");
   }
 
   await envSql((t) => ({
@@ -121,11 +145,11 @@ export async function createCampaign(formData: FormData) {
 export async function updateCampaign(formData: FormData) {
   await requireViewer();
   const id = str(formData, "id");
-  if (!id) throw new Error("Campaign id is required");
+  if (!id) redirect("/campaigns");
 
   await applyCampaignDateTransitions();
   const existing = await getCampaignRow(id);
-  if (!existing) throw new Error("Campaign not found in this environment");
+  if (!existing) redirect("/campaigns");
 
   await ensureCampaignStages(
     existing.environment,
@@ -135,6 +159,7 @@ export async function updateCampaign(formData: FormData) {
   const stages = await listStagesForCampaign(id);
   const detailsLocked = isCampaignDetailsLocked(stages);
   const endLocked = isCampaignEndDateLocked(stages);
+  // Always normalize driver Date / ISO values before compare or persist.
   const existingStart = calendarDate(existing.start_date);
   const existingEnd = calendarDate(existing.end_date);
 
@@ -142,18 +167,28 @@ export async function updateCampaign(formData: FormData) {
     ? existing.name
     : str(formData, "name") || "Untitled campaign";
   const notes = detailsLocked ? existing.notes : str(formData, "notes");
-  const startDate = detailsLocked
-    ? existingStart
-    : optionalDate(formData, "start_date");
-  // Persist end_date as the same calendar field Define collects ("Proposed end").
-  // After Define, never wipe a stored end date via an empty input.
-  const submittedEnd = endLocked ? null : optionalDate(formData, "end_date");
-  const endDate = endLocked
-    ? existingEnd
-    : submittedEnd ?? (detailsLocked ? existingEnd : null);
 
-  if (startDate && endDate && endDate < startDate) {
-    throw new Error("End date must be on or after start date");
+  // Locked Define fields may omit start_date from the form (name=undefined on
+  // the visible input). Never read form dates for locked fields — use stored.
+  let startDate = existingStart;
+  if (!detailsLocked) {
+    const parsed = readFormDate(formData, "start_date");
+    if (parsed.error) redirectCampaignSaveError(id, "invalid_date");
+    // Empty unlocked input must not invent a value; keep prior if present.
+    startDate = parsed.value ?? existingStart;
+  }
+
+  // Persist end_date as the same calendar field Define collects ("Proposed end").
+  // After Define / when omitted, never wipe a stored end date via an empty input.
+  let endDate = existingEnd;
+  if (!endLocked) {
+    const parsed = readFormDate(formData, "end_date");
+    if (parsed.error) redirectCampaignSaveError(id, "invalid_date");
+    endDate = parsed.value ?? existingEnd;
+  }
+
+  if (isYmd(startDate) && isYmd(endDate) && endDate < startDate) {
+    redirectCampaignSaveError(id, "end_before_start");
   }
 
   await envSql((t) => ({
@@ -169,6 +204,7 @@ export async function updateCampaign(formData: FormData) {
 
   await applyCampaignDateTransitions();
   revalidateCampaign(id);
+  redirect(`/campaigns/${id}`);
 }
 
 /**
@@ -303,7 +339,11 @@ export async function addCampaignCommunication(formData: FormData) {
   const asset = assets[0];
   if (!asset) throw new Error("Asset not found");
 
-  const scheduledOn = optionalDate(formData, "scheduled_on");
+  const scheduledParsed = readFormDate(formData, "scheduled_on");
+  if (scheduledParsed.error) {
+    redirectCampaignSaveError(campaignId, "invalid_date");
+  }
+  const scheduledOn = scheduledParsed.value;
   const sortRows = await envSql<{ next: string }>((t) => ({
     text: `select coalesce(max(sort_order), 0) + 1 as next
            from ${t.campaign_communications}
@@ -353,7 +393,11 @@ export async function updateCampaignCommunication(formData: FormData) {
     );
   }
 
-  const scheduledOn = optionalDate(formData, "scheduled_on");
+  const scheduledParsed = readFormDate(formData, "scheduled_on");
+  if (scheduledParsed.error) {
+    redirectCampaignSaveError(campaignId, "invalid_date");
+  }
+  const scheduledOn = scheduledParsed.value;
 
   await envSql((t) => ({
     text: `update ${t.campaign_communications} set

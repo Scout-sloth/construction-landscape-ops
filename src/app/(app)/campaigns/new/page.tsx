@@ -4,16 +4,39 @@ import { Suspense } from "react";
 import { createCampaign } from "@/actions/campaigns";
 import { PageHeader } from "@/components/page-header";
 
-export default function NewCampaignPage() {
+function createErrorMessage(reason: string | undefined): string | null {
+  switch (reason) {
+    case "end_before_start":
+      return "End date must be on or after the start date.";
+    case "invalid_date":
+      return "One of the dates is invalid. Use the date pickers and try again.";
+    case "missing_dates":
+      return "Proposed start and end dates are required.";
+    default:
+      return null;
+  }
+}
+
+export default function NewCampaignPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
   return (
     <Suspense fallback={<p className="muted">Loading new campaign form…</p>}>
-      <NewCampaignContent />
+      <NewCampaignContent searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function NewCampaignContent() {
+async function NewCampaignContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
   await connection();
+  const query = await searchParams;
+  const createError = createErrorMessage(query.error);
 
   return (
     <div className="stack">
@@ -27,6 +50,12 @@ async function NewCampaignContent() {
           </Link>
         }
       />
+
+      {createError ? (
+        <p className="badge badge-warn" role="alert" style={{ alignSelf: "flex-start" }}>
+          {createError}
+        </p>
+      ) : null}
 
       <section className="panel animate-rise stagger-1" style={{ padding: "1.25rem" }}>
         <h2 className="h-display" style={{ margin: "0 0 1rem", fontSize: "1.3rem" }}>

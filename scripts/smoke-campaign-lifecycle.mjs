@@ -306,14 +306,15 @@ try {
   );
   const startObj = before.rows[0].start_date;
   const endObj = before.rows[0].end_date;
-  const startYmd =
-    startObj instanceof Date
-      ? `${startObj.getUTCFullYear()}-${String(startObj.getUTCMonth() + 1).padStart(2, "0")}-${String(startObj.getUTCDate()).padStart(2, "0")}`
-      : String(startObj).slice(0, 10);
-  const endYmd =
-    endObj instanceof Date
-      ? `${endObj.getUTCFullYear()}-${String(endObj.getUTCMonth() + 1).padStart(2, "0")}-${String(endObj.getUTCDate()).padStart(2, "0")}`
-      : String(endObj).slice(0, 10);
+  const toYmd = (value) => {
+    if (value instanceof Date) {
+      return `${value.getUTCFullYear()}-${String(value.getUTCMonth() + 1).padStart(2, "0")}-${String(value.getUTCDate()).padStart(2, "0")}`;
+    }
+    const match = String(value ?? "").trim().match(/^(\d{4}-\d{2}-\d{2})/);
+    return match?.[1] ?? "";
+  };
+  const startYmd = toYmd(startObj);
+  const endYmd = toYmd(endObj);
   await db.query(
     `update live.campaigns set start_date = $2::date, end_date = $3::date where id = $1`,
     [preserveId, startYmd, endYmd],
@@ -334,8 +335,86 @@ try {
     );
   }
 
+  // Simulate updateCampaign locked-field resolution: empty form end must keep
+  // stored end; Date driver values must normalize before range compare.
+  const saveId = id();
+  const saveStart = ymdOffset(-3);
+  const saveEnd = ymdOffset(7);
+  await db.query(
+    `insert into live.campaigns (id, name, status, start_date, end_date, notes)
+     values ($1, 'smoke-save-dates', 'active', $2, $3, 'notes')`,
+    [saveId, saveStart, saveEnd],
+  );
+  await seedStages(saveId, "in_flight");
+  const saveRow = await db.query(
+    `select start_date, end_date from live.campaigns where id = $1`,
+    [saveId],
+  );
+  const existingStart = toYmd(saveRow.rows[0].start_date);
+  const existingEnd = toYmd(saveRow.rows[0].end_date);
+  const detailsLocked = true;
+  const endLocked = false;
+  const submittedStart = ""; // locked Define field omitted / empty
+  const submittedEnd = ""; // empty input must not wipe
+  const resolvedStart = detailsLocked
+    ? existingStart
+    : submittedStart || existingStart;
+  const resolvedEnd = endLocked
+    ? existingEnd
+    : submittedEnd || existingEnd;
+  if (resolvedStart !== saveStart) {
+    failures.push(`save resolve start: got ${resolvedStart} expected ${saveStart}`);
+  }
+  if (resolvedEnd !== saveEnd) {
+    failures.push(`save resolve end: got ${resolvedEnd} expected ${saveEnd}`);
+  }
+  if (!(existingStart && existingEnd && /^\d{4}-\d{2}-\d{2}$/.test(existingStart))) {
+    failures.push(`save existingStart not ymd: ${existingStart}`);
+  }
+  // Valid range must not look inverted after Date normalization
+  if (resolvedEnd < resolvedStart) {
+    failures.push(`save false inverted range: ${resolvedStart} → ${resolvedEnd}`);
+  }
+  // Invalid range detection (inline error path, not throw)
+  const badEnd = ymdOffset(-10);
+  const invalidRange =
+    /^\d{4}-\d{2}-\d{2}$/.test(resolvedStart) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(badEnd) &&
+    badEnd < resolvedStart;
+  if (!invalidRange) {
+    failures.push("save invalid range detection failed");
+  }
+  // Persist a valid end-date edit while start stays locked
+  const extendedEnd = ymdOffset(14);
+  await db.query(
+    `update live.campaigns set end_date = $2::date, updated_at = now() where id = $1`,
+    [saveId, extendedEnd],
+  );
+  const afterSave = await db.query(
+    `select start_date::text as start_date, end_date::text as end_date, status
+     from live.campaigns where id = $1`,
+    [saveId],
+  );
+  if (String(afterSave.rows[0].start_date).slice(0, 10) !== saveStart) {
+    failures.push(`save kept start: got ${afterSave.rows[0].start_date}`);
+  }
+  if (String(afterSave.rows[0].end_date).slice(0, 10) !== extendedEnd) {
+    failures.push(`save updated end: got ${afterSave.rows[0].end_date}`);
+  }
+  if (afterSave.rows[0].status !== "active") {
+    failures.push(`save status drifted: ${afterSave.rows[0].status}`);
+  }
+  const stillInFlight = await db.query(
+    `select status from live.campaign_stages
+     where campaign_id = $1 and stage_key = 'in_flight'`,
+    [saveId],
+  );
+  if (stillInFlight.rows[0]?.status !== "active") {
+    failures.push(`save stage drifted: ${stillInFlight.rows[0]?.status}`);
+  }
+
   await db.query(`delete from live.campaigns where id = any($1::text[])`, [
-    [...Object.values(ids), manualId, preserveId],
+    [...Object.values(ids), manualId, preserveId, saveId],
   ]);
 
   if (failures.length) {
