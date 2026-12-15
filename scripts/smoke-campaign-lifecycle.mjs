@@ -352,11 +352,12 @@ try {
   );
   const existingStart = toYmd(saveRow.rows[0].start_date);
   const existingEnd = toYmd(saveRow.rows[0].end_date);
-  const detailsLocked = true;
+  // In flight: name/start locked after Audience; end still editable.
+  const identityLocked = true;
   const endLocked = false;
-  const submittedStart = ""; // locked Define field omitted / empty
+  const submittedStart = ""; // locked identity field omitted / empty
   const submittedEnd = ""; // empty input must not wipe
-  const resolvedStart = detailsLocked
+  const resolvedStart = identityLocked
     ? existingStart
     : submittedStart || existingStart;
   const resolvedEnd = endLocked

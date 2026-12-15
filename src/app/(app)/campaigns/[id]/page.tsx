@@ -19,6 +19,7 @@ import {
   isCampaignCommunicationsLocked,
   isCampaignDetailsLocked,
   isCampaignEndDateLocked,
+  isCampaignIdentityLocked,
 } from "@/lib/campaign-lifecycle";
 import { dateInputValue, formatDate } from "@/lib/format";
 import { listAssets } from "@/lib/queries/assets";
@@ -98,6 +99,7 @@ async function CampaignDetail({
     ]);
   if (!campaign) notFound();
 
+  const identityLocked = isCampaignIdentityLocked(stages);
   const detailsLocked = isCampaignDetailsLocked(stages);
   const audienceLocked = isCampaignAudienceLocked(stages);
   const communicationsLocked = isCampaignCommunicationsLocked(stages);
@@ -134,13 +136,15 @@ async function CampaignDetail({
         </p>
       ) : null}
 
-      {detailsLocked || audienceLocked || communicationsLocked ? (
+      {identityLocked || detailsLocked || audienceLocked || communicationsLocked ? (
         <div className="lock-banner animate-rise" role="status">
           <strong>Stage locks</strong>
           <span className="muted">
-            {detailsLocked
-              ? " High-level details are locked after Define."
-              : ""}
+            {identityLocked
+              ? " Name and proposed start are locked after Audience & communications."
+              : detailsLocked
+                ? " Notes are locked after Define. Name and proposed start stay editable through Audience & communications."
+                : ""}
             {audienceLocked
               ? " Recipient groups are locked after Audience & communications."
               : ""}
@@ -211,7 +215,7 @@ async function CampaignDetail({
           </h2>
           <form action={updateCampaign} className="stack" autoComplete="off">
             <input type="hidden" name="id" value={campaign.id} />
-            {detailsLocked ? (
+            {identityLocked ? (
               <>
                 <input type="hidden" name="name" value={campaign.name} />
                 <input
@@ -219,8 +223,10 @@ async function CampaignDetail({
                   name="start_date"
                   value={dateInputValue(campaign.start_date)}
                 />
-                <input type="hidden" name="notes" value={campaign.notes} />
               </>
+            ) : null}
+            {detailsLocked ? (
+              <input type="hidden" name="notes" value={campaign.notes} />
             ) : null}
             {endLocked ? (
               <input
@@ -231,34 +237,34 @@ async function CampaignDetail({
             ) : null}
             <div className="form-grid">
               <div
-                className={`field${detailsLocked ? " field-locked" : ""}`}
+                className={`field${identityLocked ? " field-locked" : ""}`}
                 style={{ gridColumn: "1 / -1" }}
               >
                 <label htmlFor="name">
                   Name
-                  {detailsLocked ? <span className="lock-tag">Locked</span> : null}
+                  {identityLocked ? <span className="lock-tag">Locked</span> : null}
                 </label>
                 <input
                   id="name"
-                  name={detailsLocked ? undefined : "name"}
-                  required={!detailsLocked}
+                  name={identityLocked ? undefined : "name"}
+                  required={!identityLocked}
                   defaultValue={campaign.name}
-                  readOnly={detailsLocked}
+                  readOnly={identityLocked}
                   autoComplete="off"
                 />
               </div>
-              <div className={`field${detailsLocked ? " field-locked" : ""}`}>
+              <div className={`field${identityLocked ? " field-locked" : ""}`}>
                 <label htmlFor="start_date">
                   Proposed start
-                  {detailsLocked ? <span className="lock-tag">Locked</span> : null}
+                  {identityLocked ? <span className="lock-tag">Locked</span> : null}
                 </label>
                 <input
                   id="start_date"
-                  name={detailsLocked ? undefined : "start_date"}
+                  name={identityLocked ? undefined : "start_date"}
                   type="date"
-                  required={!detailsLocked}
+                  required={!identityLocked}
                   defaultValue={dateInputValue(campaign.start_date)}
-                  readOnly={detailsLocked}
+                  readOnly={identityLocked}
                   autoComplete="off"
                 />
               </div>
@@ -295,7 +301,7 @@ async function CampaignDetail({
                 />
               </div>
             </div>
-            {!detailsLocked || !endLocked ? (
+            {!identityLocked || !detailsLocked || !endLocked ? (
               <div>
                 <button className="btn" type="submit">
                   Save changes

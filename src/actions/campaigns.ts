@@ -10,6 +10,7 @@ import {
   isCampaignCommunicationsLocked,
   isCampaignDetailsLocked,
   isCampaignEndDateLocked,
+  isCampaignIdentityLocked,
   statusForActiveStage,
 } from "@/lib/campaign-lifecycle";
 import { newId } from "@/lib/db";
@@ -157,21 +158,23 @@ export async function updateCampaign(formData: FormData) {
     existing.status,
   );
   const stages = await listStagesForCampaign(id);
+  const identityLocked = isCampaignIdentityLocked(stages);
   const detailsLocked = isCampaignDetailsLocked(stages);
   const endLocked = isCampaignEndDateLocked(stages);
   // Always normalize driver Date / ISO values before compare or persist.
   const existingStart = calendarDate(existing.start_date);
   const existingEnd = calendarDate(existing.end_date);
 
-  const name = detailsLocked
+  const name = identityLocked
     ? existing.name
     : str(formData, "name") || "Untitled campaign";
   const notes = detailsLocked ? existing.notes : str(formData, "notes");
 
-  // Locked Define fields may omit start_date from the form (name=undefined on
+  // Locked identity fields may omit start_date from the form (name=undefined on
   // the visible input). Never read form dates for locked fields — use stored.
+  // Name/start stay editable through Audience; lock in In flight / Closeout.
   let startDate = existingStart;
-  if (!detailsLocked) {
+  if (!identityLocked) {
     const parsed = readFormDate(formData, "start_date");
     if (parsed.error) redirectCampaignSaveError(id, "invalid_date");
     // Empty unlocked input must not invent a value; keep prior if present.

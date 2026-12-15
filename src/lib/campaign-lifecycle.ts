@@ -15,7 +15,19 @@ export const CAMPAIGN_STATUS_SET = new Set<CampaignStatus>([
 ]);
 
 /**
- * High-level details (name, notes, start date) lock once Define is left.
+ * Name and proposed start date stay editable through Define and
+ * Audience & communications. Locked once Audience is completed
+ * (campaign advances into In flight / Closeout).
+ */
+export function isCampaignIdentityLocked(
+  stages: Pick<CampaignStage, "stage_key" | "status">[],
+): boolean {
+  const audience = stages.find((s) => s.stage_key === "audience");
+  return audience?.status === "done";
+}
+
+/**
+ * Notes lock once Define is left.
  * End date stays editable through In flight so the window can extend.
  */
 export function isCampaignDetailsLocked(
