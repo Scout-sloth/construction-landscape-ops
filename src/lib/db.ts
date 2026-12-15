@@ -43,13 +43,14 @@ export async function sql<T = Record<string, unknown>>(
 }
 
 /**
- * Idempotent migrations can be marked applied while relations are still
- * missing (stale PGlite process / interrupted apply). Re-exec when absent.
- */
-/**
+ * Idempotent migrations can be marked applied while relations/columns are
+ * still missing (stale PGlite process / interrupted apply). Re-exec when
+ * absent.
+ *
  * After 011_drop_campaigns, do not sentinel old campaign_* tables — repairing
  * 007/009/010 would recreate them. Assets remain via 008's public.assets only.
- * Fresh campaigns live in 012_campaigns.sql; stages in 015_campaign_stages.sql.
+ * Fresh campaigns live in 012_campaigns.sql; stages in 015_campaign_stages.sql;
+ * ad hoc communication columns in 016_campaign_ad_hoc_communications.sql.
  */
 const MIGRATION_SENTINELS: Record<string, Array<[string, string]>> = {
   "008_campaign_assets.sql": [["public", "assets"]],
@@ -67,6 +68,22 @@ const MIGRATION_SENTINELS: Record<string, Array<[string, string]>> = {
   ],
 };
 
+const MIGRATION_COLUMN_SENTINELS: Record<
+  string,
+  Array<[string, string, string]>
+> = {
+  "016_campaign_ad_hoc_communications.sql": [
+    ["live", "campaign_communications", "intent"],
+    ["sandbox", "campaign_communications", "intent"],
+    ["live", "campaign_communications", "send_status"],
+    ["sandbox", "campaign_communications", "send_status"],
+    ["live", "campaign_communications", "sent_at"],
+    ["sandbox", "campaign_communications", "sent_at"],
+    ["live", "campaign_communications", "send_result"],
+    ["sandbox", "campaign_communications", "send_result"],
+  ],
+};
+
 async function repairMissingRelations(
   db: PGlite,
   migrationsDir: string,
@@ -78,6 +95,28 @@ async function repairMissingRelations(
         `select 1 as ok from information_schema.tables
          where table_schema = $1 and table_name = $2`,
         [schema, name],
+      );
+      if (rows.rows.length === 0) {
+        missing = true;
+        break;
+      }
+    }
+    if (!missing) continue;
+    const migration = await readFile(path.join(migrationsDir, file), "utf8");
+    await db.exec(migration);
+    await db.query(
+      "insert into schema_migrations (name) values ($1) on conflict do nothing",
+      [file],
+    );
+  }
+
+  for (const [file, columns] of Object.entries(MIGRATION_COLUMN_SENTINELS)) {
+    let missing = false;
+    for (const [schema, table, column] of columns) {
+      const rows = await db.query(
+        `select 1 as ok from information_schema.columns
+         where table_schema = $1 and table_name = $2 and column_name = $3`,
+        [schema, table, column],
       );
       if (rows.rows.length === 0) {
         missing = true;
