@@ -229,8 +229,113 @@ try {
     failures.push(`closeout should stay active, got ${closeoutDone.rows[0]?.status}`);
   }
 
+  // Manual In flight → Closeout when end_date was set at create (Define).
+  // Driver returns Date objects; locale String().slice(0,10) must NOT be used.
+  const manualId = id();
+  const futureEnd = ymdOffset(5);
+  await db.query(
+    `insert into live.campaigns (id, name, status, start_date, end_date, notes)
+     values ($1, 'smoke-manual-complete', 'active', $2, $3, '')`,
+    [manualId, ymdOffset(-1), futureEnd],
+  );
+  await seedStages(manualId, "in_flight");
+  const manualRow = await db.query(
+    `select end_date from live.campaigns where id = $1`,
+    [manualId],
+  );
+  const rawEnd = manualRow.rows[0]?.end_date;
+  const badSlice =
+    rawEnd == null ? "" : String(rawEnd).slice(0, 10);
+  const goodYmd =
+    rawEnd instanceof Date
+      ? `${rawEnd.getUTCFullYear()}-${String(rawEnd.getUTCMonth() + 1).padStart(2, "0")}-${String(rawEnd.getUTCDate()).padStart(2, "0")}`
+      : String(rawEnd ?? "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(goodYmd) || goodYmd !== futureEnd) {
+    failures.push(`manual end_date normalize: got ${goodYmd} expected ${futureEnd}`);
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(badSlice) && badSlice !== goodYmd) {
+    // Locale String slice can disagree with UTC calendar day — that is the bug.
+  } else if (!/^\d{4}-\d{2}-\d{2}$/.test(badSlice)) {
+    // Expected on local TZ: "Wed Apr 29" style garbage confirms the root cause.
+  }
+  if (!rawEnd) {
+    failures.push("manual end_date missing after create");
+  } else {
+    // Simulate advanceCampaignStage In flight complete (end_date present).
+    await db.query(
+      `update live.campaign_stages
+       set status = 'done', completed_at = now()
+       where campaign_id = $1 and stage_key = 'in_flight' and status = 'active'`,
+      [manualId],
+    );
+    await db.query(
+      `update live.campaign_stages
+       set status = 'active'
+       where campaign_id = $1 and stage_key = 'closeout' and status = 'pending'`,
+      [manualId],
+    );
+    await db.query(
+      `update live.campaigns set status = 'monitoring', updated_at = now() where id = $1`,
+      [manualId],
+    );
+    const after = await db.query(
+      `select c.status, s.stage_key, s.status as stage_status
+       from live.campaigns c
+       join live.campaign_stages s on s.campaign_id = c.id and s.status = 'active'
+       where c.id = $1`,
+      [manualId],
+    );
+    if (after.rows[0]?.status !== "monitoring") {
+      failures.push(`manual status: got ${after.rows[0]?.status}`);
+    }
+    if (after.rows[0]?.stage_key !== "closeout") {
+      failures.push(`manual stage: got ${after.rows[0]?.stage_key}`);
+    }
+  }
+
+  // Locked-date preserve: writing locale String slice must not be how we save.
+  const preserveId = id();
+  await db.query(
+    `insert into live.campaigns (id, name, status, start_date, end_date, notes)
+     values ($1, 'smoke-preserve-dates', 'planning', $2, $3, '')`,
+    [preserveId, ymdOffset(1), ymdOffset(10)],
+  );
+  const before = await db.query(
+    `select start_date, end_date from live.campaigns where id = $1`,
+    [preserveId],
+  );
+  const startObj = before.rows[0].start_date;
+  const endObj = before.rows[0].end_date;
+  const startYmd =
+    startObj instanceof Date
+      ? `${startObj.getUTCFullYear()}-${String(startObj.getUTCMonth() + 1).padStart(2, "0")}-${String(startObj.getUTCDate()).padStart(2, "0")}`
+      : String(startObj).slice(0, 10);
+  const endYmd =
+    endObj instanceof Date
+      ? `${endObj.getUTCFullYear()}-${String(endObj.getUTCMonth() + 1).padStart(2, "0")}-${String(endObj.getUTCDate()).padStart(2, "0")}`
+      : String(endObj).slice(0, 10);
+  await db.query(
+    `update live.campaigns set start_date = $2::date, end_date = $3::date where id = $1`,
+    [preserveId, startYmd, endYmd],
+  );
+  const afterPreserve = await db.query(
+    `select start_date::text as start_date, end_date::text as end_date
+     from live.campaigns where id = $1`,
+    [preserveId],
+  );
+  if (String(afterPreserve.rows[0].start_date).slice(0, 10) !== startYmd) {
+    failures.push(
+      `preserve start: got ${afterPreserve.rows[0].start_date} expected ${startYmd}`,
+    );
+  }
+  if (String(afterPreserve.rows[0].end_date).slice(0, 10) !== endYmd) {
+    failures.push(
+      `preserve end: got ${afterPreserve.rows[0].end_date} expected ${endYmd}`,
+    );
+  }
+
   await db.query(`delete from live.campaigns where id = any($1::text[])`, [
-    Object.values(ids),
+    [...Object.values(ids), manualId, preserveId],
   ]);
 
   if (failures.length) {

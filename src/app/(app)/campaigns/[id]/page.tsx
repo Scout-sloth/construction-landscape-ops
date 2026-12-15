@@ -34,24 +34,46 @@ import {
   formatCampaignStatus,
 } from "@/lib/types";
 
+function stageErrorMessage(reason: string | undefined): string | null {
+  switch (reason) {
+    case "missing_name":
+      return "Add a campaign name in Campaign details, then Complete Define.";
+    case "missing_dates":
+      return "Set proposed start and end dates in Campaign details (and Save), then Complete Define.";
+    case "missing_end_date":
+      return "Set an end date in Campaign details (Proposed end) and Save before ending In flight.";
+    case "not_active":
+      return "Only the active stage can be completed. Refresh and try the current stage.";
+    case "closeout_open":
+      return "Closeout & monitoring stays open for response monitoring.";
+    default:
+      return null;
+  }
+}
+
 export default function CampaignDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ stage?: string; reason?: string }>;
 }) {
   return (
     <Suspense fallback={<p className="muted">Loading campaign…</p>}>
-      <CampaignDetail params={params} />
+      <CampaignDetail params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
 async function CampaignDetail({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ stage?: string; reason?: string }>;
 }) {
   const { id } = await params;
+  const query = await searchParams;
   await connection();
   const [campaign, stages, communications, recipientGroups, emailAssets] =
     await Promise.all([
@@ -74,6 +96,8 @@ async function CampaignDetail({
     campaign.start_date || campaign.end_date
       ? `${formatDate(campaign.start_date) || "—"} → ${formatDate(campaign.end_date) || "—"}`
       : "No date range yet";
+  const stageError =
+    query.stage === "error" ? stageErrorMessage(query.reason) : null;
 
   return (
     <div className="stack">
@@ -87,6 +111,12 @@ async function CampaignDetail({
           </Link>
         }
       />
+
+      {stageError ? (
+        <p className="badge badge-warn" role="alert" style={{ alignSelf: "flex-start" }}>
+          {stageError}
+        </p>
+      ) : null}
 
       {detailsLocked || audienceLocked || communicationsLocked ? (
         <div className="lock-banner animate-rise" role="status">
@@ -210,6 +240,7 @@ async function CampaignDetail({
                   id="start_date"
                   name={detailsLocked ? undefined : "start_date"}
                   type="date"
+                  required={!detailsLocked}
                   defaultValue={dateInputValue(campaign.start_date)}
                   readOnly={detailsLocked}
                   autoComplete="off"
@@ -224,6 +255,7 @@ async function CampaignDetail({
                   id="end_date"
                   name={endLocked ? undefined : "end_date"}
                   type="date"
+                  required={!endLocked}
                   defaultValue={dateInputValue(campaign.end_date)}
                   readOnly={endLocked}
                   autoComplete="off"

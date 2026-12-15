@@ -13,6 +13,7 @@ import {
   statusForActiveStage,
 } from "@/lib/campaign-lifecycle";
 import { newId } from "@/lib/db";
+import { dateInputValue } from "@/lib/format";
 import { envSql, sharedTables, sql } from "@/lib/repo";
 import type {
   Asset,
@@ -33,6 +34,18 @@ function optionalDate(formData: FormData, key: string): string | null {
     throw new Error(`Invalid date for ${key}`);
   }
   return value;
+}
+
+/** Normalize Postgres `date` / Date / ISO string to YYYY-MM-DD (never locale String slice). */
+function calendarDate(
+  value: string | Date | null | undefined,
+): string | null {
+  const ymd = dateInputValue(value);
+  return ymd || null;
+}
+
+function redirectCampaignStageError(campaignId: string, reason: string): never {
+  redirect(`/campaigns/${campaignId}?stage=error&reason=${reason}`);
 }
 
 function revalidateCampaign(id?: string) {
@@ -85,7 +98,10 @@ export async function createCampaign(formData: FormData) {
   const name = str(formData, "name") || "Untitled campaign";
   const startDate = optionalDate(formData, "start_date");
   const endDate = optionalDate(formData, "end_date");
-  if (startDate && endDate && endDate < startDate) {
+  if (!startDate || !endDate) {
+    throw new Error("Proposed start and end dates are required");
+  }
+  if (endDate < startDate) {
     throw new Error("End date must be on or after start date");
   }
 
@@ -119,21 +135,22 @@ export async function updateCampaign(formData: FormData) {
   const stages = await listStagesForCampaign(id);
   const detailsLocked = isCampaignDetailsLocked(stages);
   const endLocked = isCampaignEndDateLocked(stages);
+  const existingStart = calendarDate(existing.start_date);
+  const existingEnd = calendarDate(existing.end_date);
 
   const name = detailsLocked
     ? existing.name
     : str(formData, "name") || "Untitled campaign";
   const notes = detailsLocked ? existing.notes : str(formData, "notes");
   const startDate = detailsLocked
-    ? existing.start_date
-      ? String(existing.start_date).slice(0, 10)
-      : null
+    ? existingStart
     : optionalDate(formData, "start_date");
+  // Persist end_date as the same calendar field Define collects ("Proposed end").
+  // After Define, never wipe a stored end date via an empty input.
+  const submittedEnd = endLocked ? null : optionalDate(formData, "end_date");
   const endDate = endLocked
-    ? existing.end_date
-      ? String(existing.end_date).slice(0, 10)
-      : null
-    : optionalDate(formData, "end_date");
+    ? existingEnd
+    : submittedEnd ?? (detailsLocked ? existingEnd : null);
 
   if (startDate && endDate && endDate < startDate) {
     throw new Error("End date must be on or after start date");
@@ -175,20 +192,26 @@ export async function advanceCampaignStage(formData: FormData) {
   const current = stages.find((s) => s.id === stageId);
   if (!current) throw new Error("Stage not found");
   if (current.status !== "active") {
-    throw new Error("Only the active stage can be completed");
+    redirectCampaignStageError(campaignId, "not_active");
   }
   if (current.stage_key === "closeout") {
-    throw new Error("Closeout & monitoring stays open");
+    redirectCampaignStageError(campaignId, "closeout_open");
   }
+
+  const startDate = calendarDate(campaign.start_date);
+  const endDate = calendarDate(campaign.end_date);
 
   if (current.stage_key === "define") {
     if (!campaign.name?.trim()) {
-      throw new Error("Add a campaign name before leaving Define");
+      redirectCampaignStageError(campaignId, "missing_name");
+    }
+    if (!startDate || !endDate) {
+      redirectCampaignStageError(campaignId, "missing_dates");
     }
   }
 
-  if (current.stage_key === "in_flight" && !campaign.end_date) {
-    throw new Error("Set an end date before leaving In flight");
+  if (current.stage_key === "in_flight" && !endDate) {
+    redirectCampaignStageError(campaignId, "missing_end_date");
   }
 
   await envSql((t) => ({

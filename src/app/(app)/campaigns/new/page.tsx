@@ -46,11 +46,23 @@ async function NewCampaignContent() {
             </div>
             <div className="field">
               <label htmlFor="start_date">Proposed start date</label>
-              <input id="start_date" name="start_date" type="date" autoComplete="off" />
+              <input
+                id="start_date"
+                name="start_date"
+                type="date"
+                required
+                autoComplete="off"
+              />
             </div>
             <div className="field">
               <label htmlFor="end_date">Proposed end date</label>
-              <input id="end_date" name="end_date" type="date" autoComplete="off" />
+              <input
+                id="end_date"
+                name="end_date"
+                type="date"
+                required
+                autoComplete="off"
+              />
             </div>
             <div className="field" style={{ gridColumn: "1 / -1" }}>
               <label htmlFor="notes">Notes</label>
