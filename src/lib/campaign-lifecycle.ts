@@ -45,6 +45,15 @@ export function isCampaignCommunicationsLocked(
   return inFlight?.status === "done";
 }
 
+/**
+ * Ad hoc compose/send is In flight only — not Define, Audience, or Closeout.
+ */
+export function isCampaignAdHocSendAllowed(
+  stages: Pick<CampaignStage, "stage_key" | "status">[],
+): boolean {
+  return activeCampaignStageKey(stages) === "in_flight";
+}
+
 /** End date editable until Closeout (monitoring). */
 export function isCampaignEndDateLocked(
   stages: Pick<CampaignStage, "stage_key" | "status">[],

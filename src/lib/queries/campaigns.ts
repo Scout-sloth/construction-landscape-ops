@@ -117,7 +117,11 @@ export async function listCampaignCommunications(campaignId: string) {
      from ${t.campaign_communications} cc
      left join ${shared.assets} a on a.id = cc.asset_id
      where cc.campaign_id = $1
-     order by cc.sort_order asc, cc.scheduled_on nulls last, cc.created_at asc`,
+     order by
+       case when cc.intent = 'ad_hoc' then 1 else 0 end,
+       cc.sort_order asc,
+       cc.scheduled_on nulls last,
+       cc.created_at asc`,
     params: [campaignId],
   }));
 }

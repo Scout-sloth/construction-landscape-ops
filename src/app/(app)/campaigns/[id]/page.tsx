@@ -9,17 +9,20 @@ import {
   deleteCampaign,
   removeCampaignCommunication,
   removeCampaignRecipientGroup,
+  sendCampaignAdHocCommunication,
   updateCampaign,
   updateCampaignCommunication,
 } from "@/actions/campaigns";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { PageHeader } from "@/components/page-header";
 import {
+  isCampaignAdHocSendAllowed,
   isCampaignAudienceLocked,
   isCampaignCommunicationsLocked,
   isCampaignEndDateLocked,
   isCampaignIdentityLocked,
 } from "@/lib/campaign-lifecycle";
+import { isEmailConfigured } from "@/lib/email";
 import { dateInputValue, formatDate } from "@/lib/format";
 import { listAssets } from "@/lib/queries/assets";
 import {
@@ -31,6 +34,8 @@ import {
 import {
   CAMPAIGN_CHANNEL_OPTIONS,
   formatCampaignChannel,
+  formatCampaignCommunicationIntent,
+  formatCampaignSendStatus,
   formatCampaignStatus,
 } from "@/lib/types";
 
@@ -64,12 +69,69 @@ function saveErrorMessage(reason: string | undefined): string | null {
   }
 }
 
+function adHocMessage(
+  adhoc: string | undefined,
+  reason: string | undefined,
+): { kind: "ok" | "warn"; text: string } | null {
+  if (adhoc === "sent") {
+    return { kind: "ok", text: "Ad hoc email sent via Resend." };
+  }
+  if (adhoc !== "error") return null;
+  switch (reason) {
+    case "not_in_flight":
+      return {
+        kind: "warn",
+        text: "Ad hoc send is only available while the campaign is In flight.",
+      };
+    case "not_ad_hoc":
+      return {
+        kind: "warn",
+        text: "That communication is scheduled, not ad hoc. Use Ad hoc send below.",
+      };
+    case "missing_fields":
+      return {
+        kind: "warn",
+        text: "Subject and body are required for an ad hoc send.",
+      };
+    case "placeholder":
+      return {
+        kind: "warn",
+        text: "Ad hoc message saved, but recipient groups are still placeholders — no CRM emails to deliver yet. Real audience sourcing will unlock Resend delivery.",
+      };
+    case "not_configured":
+      return {
+        kind: "warn",
+        text: "Ad hoc message saved, but email is not configured. Add RESEND_API_KEY and RESEND_FROM to .env.local.",
+      };
+    case "partial":
+      return {
+        kind: "warn",
+        text: "Ad hoc send partially completed. Check send status on the communication row.",
+      };
+    case "send_failed":
+      return {
+        kind: "warn",
+        text: "Ad hoc send failed. With onboarding@resend.dev, send only to your Resend account email.",
+      };
+    default:
+      return {
+        kind: "warn",
+        text: "Ad hoc send could not complete. See the communication send status.",
+      };
+  }
+}
+
 export default function CampaignDetailPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ stage?: string; save?: string; reason?: string }>;
+  searchParams: Promise<{
+    stage?: string;
+    save?: string;
+    adhoc?: string;
+    reason?: string;
+  }>;
 }) {
   return (
     <Suspense fallback={<p className="muted">Loading campaign…</p>}>
@@ -83,7 +145,12 @@ async function CampaignDetail({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ stage?: string; save?: string; reason?: string }>;
+  searchParams: Promise<{
+    stage?: string;
+    save?: string;
+    adhoc?: string;
+    reason?: string;
+  }>;
 }) {
   const { id } = await params;
   const query = await searchParams;
@@ -105,6 +172,17 @@ async function CampaignDetail({
   const activeKey = stages.find((s) => s.status === "active")?.stage_key;
   const communicationsEditable =
     activeKey === "audience" || activeKey === "in_flight";
+  const adHocAllowed = isCampaignAdHocSendAllowed(stages);
+  const emailReady = isEmailConfigured();
+  const groupsArePlaceholder =
+    recipientGroups.length === 0 ||
+    recipientGroups.every((group) => group.source_kind === "placeholder");
+  const scheduledCommunications = communications.filter(
+    (item) => (item.intent || "scheduled") !== "ad_hoc",
+  );
+  const adHocCommunications = communications.filter(
+    (item) => item.intent === "ad_hoc",
+  );
   const dateRangeLabel =
     campaign.start_date || campaign.end_date
       ? `${formatDate(campaign.start_date) || "—"} → ${formatDate(campaign.end_date) || "—"}`
@@ -113,6 +191,7 @@ async function CampaignDetail({
     query.stage === "error" ? stageErrorMessage(query.reason) : null;
   const saveError =
     query.save === "error" ? saveErrorMessage(query.reason) : null;
+  const adhocNotice = adHocMessage(query.adhoc, query.reason);
   const bannerError = saveError || stageError;
 
   return (
@@ -131,6 +210,16 @@ async function CampaignDetail({
       {bannerError ? (
         <p className="badge badge-warn" role="alert" style={{ alignSelf: "flex-start" }}>
           {bannerError}
+        </p>
+      ) : null}
+
+      {adhocNotice ? (
+        <p
+          className={adhocNotice.kind === "ok" ? "badge badge-live" : "badge badge-warn"}
+          role="status"
+          style={{ alignSelf: "flex-start" }}
+        >
+          {adhocNotice.text}
         </p>
       ) : null}
 
@@ -298,11 +387,10 @@ async function CampaignDetail({
         <div className="row space-between wrap" style={{ marginBottom: "0.75rem", gap: "0.75rem" }}>
           <div>
             <h2 className="h-display" style={{ margin: 0, fontSize: "1.3rem" }}>
-              Planned communications
+              Scheduled communications
             </h2>
             <p className="muted" style={{ margin: "0.35rem 0 0" }}>
-              Email now. Social, SMS, and print delivery can use the same model later.
-              Sends are not executed from here yet — schedule and preconfigure only.
+              Plan email sends on a date. Ad hoc send (In flight only) is separate below.
               {communicationsLocked
                 ? " Locked after leaving In flight."
                 : communicationsEditable
@@ -313,7 +401,7 @@ async function CampaignDetail({
             </p>
           </div>
           <span className="badge">
-            {communicationsLocked ? "Locked" : "Send later"}
+            {communicationsLocked ? "Locked" : "Scheduled"}
           </span>
         </div>
 
@@ -337,8 +425,8 @@ async function CampaignDetail({
           ))}
         </div>
 
-        {communications.length === 0 ? (
-          <p className="muted">No planned communications yet.</p>
+        {scheduledCommunications.length === 0 ? (
+          <p className="muted">No scheduled communications yet.</p>
         ) : (
           <table
             className="table"
@@ -347,6 +435,7 @@ async function CampaignDetail({
             <thead>
               <tr>
                 <th>Name</th>
+                <th>Kind</th>
                 <th>Channel</th>
                 <th>Planned send</th>
                 <th>Asset</th>
@@ -354,7 +443,7 @@ async function CampaignDetail({
               </tr>
             </thead>
             <tbody>
-              {communications.map((item) => (
+              {scheduledCommunications.map((item) => (
                 <tr key={item.id}>
                   <td>
                     <div style={{ fontWeight: 600 }}>{item.name || "Untitled"}</div>
@@ -365,6 +454,11 @@ async function CampaignDetail({
                           ? `${item.body.slice(0, 72)}${item.body.length > 72 ? "…" : ""}`
                           : "—"}
                     </div>
+                  </td>
+                  <td>
+                    <span className="badge">
+                      {formatCampaignCommunicationIntent(item.intent)}
+                    </span>
                   </td>
                   <td>
                     <span className="badge">{formatCampaignChannel(item.channel)}</span>
@@ -438,10 +532,10 @@ async function CampaignDetail({
           >
             <input type="hidden" name="campaign_id" value={campaign.id} />
             <input type="hidden" name="channel" value="email" />
-            <h3 style={{ margin: 0, fontSize: "1rem" }}>Add email communication</h3>
+            <h3 style={{ margin: 0, fontSize: "1rem" }}>Add scheduled email</h3>
             <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
               Choose an email asset. Subject and body are copied onto this campaign as a
-              planned send (library changes later do not rewrite this row).
+              scheduled plan (library changes later do not rewrite this row).
             </p>
             {emailAssets.length === 0 ? (
               <p className="muted" style={{ margin: 0 }}>
@@ -479,12 +573,179 @@ async function CampaignDetail({
                 type="submit"
                 disabled={emailAssets.length === 0 || !communicationsEditable}
               >
-                Attach communication
+                Attach scheduled communication
               </button>
             </div>
           </form>
         )}
       </section>
+
+      {adHocAllowed ? (
+        <section className="panel animate-rise stagger-2" style={{ padding: "1.25rem" }}>
+          <div className="row space-between wrap" style={{ marginBottom: "0.75rem", gap: "0.75rem" }}>
+            <div>
+              <h2 className="h-display" style={{ margin: 0, fontSize: "1.3rem" }}>
+                Ad hoc send
+              </h2>
+              <p className="muted" style={{ margin: "0.35rem 0 0" }}>
+                Compose and send now while In flight — separate from scheduled plans.
+                {groupsArePlaceholder
+                  ? " Recipient groups are still placeholders, so Resend cannot resolve emails yet; compose still saves and records the limitation."
+                  : " Delivery uses the campaign recipient groups via Resend."}
+                {emailReady
+                  ? ""
+                  : " Configure RESEND_API_KEY and RESEND_FROM to deliver when emails resolve."}
+              </p>
+            </div>
+            <span className={groupsArePlaceholder ? "badge badge-warn" : "badge badge-live"}>
+              {groupsArePlaceholder ? "Audience placeholder" : "Ready to resolve"}
+            </span>
+          </div>
+
+          {adHocCommunications.length === 0 ? (
+            <p className="muted">No ad hoc sends yet.</p>
+          ) : (
+            <table className="table" style={{ marginBottom: "1.25rem" }}>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Status</th>
+                  <th>Result</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {adHocCommunications.map((item) => (
+                  <tr key={item.id}>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{item.name || "Ad hoc email"}</div>
+                      <div className="muted" style={{ fontSize: "0.85rem", maxWidth: 320 }}>
+                        {item.subject || "—"}
+                      </div>
+                    </td>
+                    <td>
+                      <span
+                        className={
+                          item.send_status === "sent"
+                            ? "badge badge-live"
+                            : item.send_status === "blocked_placeholder" ||
+                                item.send_status === "failed"
+                              ? "badge badge-warn"
+                              : "badge"
+                        }
+                      >
+                        {formatCampaignSendStatus(item.send_status)}
+                      </span>
+                    </td>
+                    <td className="muted" style={{ fontSize: "0.85rem", maxWidth: 360 }}>
+                      {item.send_result || "—"}
+                    </td>
+                    <td>
+                      <div className="row wrap" style={{ gap: "0.4rem" }}>
+                        {item.send_status !== "sent" ? (
+                          <form action={sendCampaignAdHocCommunication} autoComplete="off">
+                            <input type="hidden" name="campaign_id" value={campaign.id} />
+                            <input type="hidden" name="id" value={item.id} />
+                            <button className="btn btn-ghost" type="submit">
+                              Retry send
+                            </button>
+                          </form>
+                        ) : null}
+                        <form action={removeCampaignCommunication} autoComplete="off">
+                          <input type="hidden" name="id" value={item.id} />
+                          <input type="hidden" name="campaign_id" value={campaign.id} />
+                          <ConfirmSubmitButton
+                            label="Remove"
+                            confirmMessage={`Remove ad hoc “${item.name || "email"}”?`}
+                            className="btn btn-ghost"
+                          />
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          <form
+            action={sendCampaignAdHocCommunication}
+            className="stack"
+            style={{
+              padding: "1rem",
+              borderRadius: 14,
+              border: "1px solid var(--line)",
+              background: "rgba(255,255,255,0.55)",
+            }}
+            autoComplete="off"
+          >
+            <input type="hidden" name="campaign_id" value={campaign.id} />
+            <h3 style={{ margin: 0, fontSize: "1rem" }}>Compose ad hoc email</h3>
+            <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
+              Optionally start from an email asset, then edit subject/body and send now.
+            </p>
+            <div className="form-grid">
+              {emailAssets.length > 0 ? (
+                <div className="field" style={{ gridColumn: "1 / -1" }}>
+                  <label htmlFor="adhoc_asset_id">Start from asset (optional)</label>
+                  <select
+                    id="adhoc_asset_id"
+                    name="asset_id"
+                    autoComplete="off"
+                    defaultValue=""
+                  >
+                    <option value="">Blank compose…</option>
+                    {emailAssets.map((asset) => (
+                      <option key={asset.id} value={asset.id}>
+                        {asset.name}
+                        {asset.subject ? ` — ${asset.subject}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+              <div className="field" style={{ gridColumn: "1 / -1" }}>
+                <label htmlFor="adhoc_name">Label</label>
+                <input
+                  id="adhoc_name"
+                  name="name"
+                  placeholder="e.g. Weather delay notice"
+                  autoComplete="off"
+                />
+              </div>
+              <div className="field" style={{ gridColumn: "1 / -1" }}>
+                <label htmlFor="adhoc_subject">Subject</label>
+                <input
+                  id="adhoc_subject"
+                  name="subject"
+                  placeholder="Required unless an asset supplies it"
+                  autoComplete="off"
+                />
+              </div>
+              <div className="field" style={{ gridColumn: "1 / -1" }}>
+                <label htmlFor="adhoc_body">Body</label>
+                <textarea
+                  id="adhoc_body"
+                  name="body"
+                  rows={5}
+                  placeholder="Required unless an asset supplies it"
+                  autoComplete="off"
+                />
+              </div>
+            </div>
+            <div className="row wrap" style={{ gap: "0.75rem", alignItems: "center" }}>
+              <button className="btn" type="submit">
+                {groupsArePlaceholder ? "Save & attempt send" : "Send now"}
+              </button>
+              {groupsArePlaceholder ? (
+                <span className="muted" style={{ fontSize: "0.88rem" }}>
+                  Will save as ad hoc and explain the placeholder audience limit.
+                </span>
+              ) : null}
+            </div>
+          </form>
+        </section>
+      ) : null}
 
       <section className="panel animate-rise stagger-2" style={{ padding: "1.25rem" }}>
         <div className="row space-between wrap" style={{ marginBottom: "0.75rem", gap: "0.75rem" }}>
@@ -609,8 +870,8 @@ async function CampaignDetail({
           </h2>
           <p className="muted" style={{ marginTop: 0 }}>
             {activeKey === "in_flight"
-              ? `Scheduled activities window${campaign.end_date ? ` until ${formatDate(campaign.end_date)}` : ""}. You can still attach communications from assets above. Completing this stage (or reaching the end date) moves into Closeout & monitoring. Email blast send is deferred.`
-              : "Scheduled activities have ended. Communications and recipient groups are locked. This stage stays open for response monitoring — it is not a terminal archive. Response logging lands in a later slice."}
+              ? `Scheduled activities window${campaign.end_date ? ` until ${formatDate(campaign.end_date)}` : ""}. Attach scheduled communications above, or use Ad hoc send for immediate compose/send. Completing this stage (or reaching the end date) moves into Closeout & monitoring.`
+              : "Scheduled activities have ended. Communications and recipient groups are locked; ad hoc send is In flight only. This stage stays open for response monitoring — it is not a terminal archive. Response logging lands in a later slice."}
           </p>
         </section>
       ) : null}

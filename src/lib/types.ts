@@ -23,6 +23,15 @@ export type CampaignStageKey =
   | "closeout";
 /** Delivery channel for a planned campaign communication. Email now; others later. */
 export type CampaignChannel = "email" | "sms" | "social" | "print" | (string & {});
+/** Scheduled plan rows vs In-flight ad hoc send. */
+export type CampaignCommunicationIntent = "scheduled" | "ad_hoc";
+/** Delivery attempt state for a communication (ad hoc send uses these). */
+export type CampaignCommunicationSendStatus =
+  | "planned"
+  | "sent"
+  | "blocked_placeholder"
+  | "failed"
+  | "partial";
 export type RecipientGroupSourceKind = "placeholder";
 
 /**
@@ -190,7 +199,7 @@ export const CAMPAIGN_STAGE_DEFS: {
     name: "In flight",
     sort_order: 3,
     checklist:
-      "Add or adjust communications from assets; window until end date",
+      "Scheduled + ad hoc communications; send while window is open",
   },
   {
     key: "closeout",
@@ -200,7 +209,7 @@ export const CAMPAIGN_STAGE_DEFS: {
   },
 ];
 
-/** Planned communication attached from an asset (channel extensible). */
+/** Planned or ad hoc communication attached from an asset (channel extensible). */
 export type CampaignCommunication = {
   id: string;
   campaign_id: string;
@@ -211,6 +220,10 @@ export type CampaignCommunication = {
   subject: string;
   body: string;
   scheduled_on: string | null;
+  intent: CampaignCommunicationIntent;
+  send_status: CampaignCommunicationSendStatus;
+  sent_at: string | null;
+  send_result: string;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -312,4 +325,29 @@ export function formatCampaignChannel(channel: string | null | undefined): strin
 export function formatCampaignStatus(status: string | null | undefined): string {
   const key = (status ?? "").trim() as CampaignStatus;
   return CAMPAIGN_STATUSES.find((item) => item.id === key)?.label ?? status ?? "—";
+}
+
+export function formatCampaignCommunicationIntent(
+  intent: string | null | undefined,
+): string {
+  if (intent === "ad_hoc") return "Ad hoc";
+  return "Scheduled";
+}
+
+export function formatCampaignSendStatus(
+  status: string | null | undefined,
+): string {
+  switch (status) {
+    case "sent":
+      return "Sent";
+    case "blocked_placeholder":
+      return "Blocked (placeholder audience)";
+    case "failed":
+      return "Send failed";
+    case "partial":
+      return "Partially sent";
+    case "planned":
+    default:
+      return "Planned";
+  }
 }

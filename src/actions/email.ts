@@ -138,6 +138,50 @@ async function deliverToContact(input: {
   }
 }
 
+export type CampaignEmailRecipient = ContactRecipient;
+
+/**
+ * Blast the same subject/body to resolved campaign contacts via Resend.
+ * Skips blank emails; returns per-recipient outcomes for partial sends.
+ */
+export async function deliverCampaignEmails(input: {
+  recipients: CampaignEmailRecipient[];
+  subject: string;
+  body: string;
+  createdBy: string;
+}): Promise<{
+  sent: number;
+  failed: number;
+  skipped: number;
+  messageIds: string[];
+}> {
+  let sent = 0;
+  let failed = 0;
+  let skipped = 0;
+  const messageIds: string[] = [];
+
+  for (const contact of input.recipients) {
+    if (!contact.email.trim()) {
+      skipped += 1;
+      continue;
+    }
+    const result = await deliverToContact({
+      contact,
+      subject: input.subject,
+      body: input.body,
+      createdBy: input.createdBy,
+    });
+    if (result.ok) {
+      sent += 1;
+      messageIds.push(result.messageId);
+    } else {
+      failed += 1;
+    }
+  }
+
+  return { sent, failed, skipped, messageIds };
+}
+
 /** Production send from a client detail page. Recipient is always contact.email. */
 export async function sendContactEmail(formData: FormData) {
   const viewer = await requireViewer();

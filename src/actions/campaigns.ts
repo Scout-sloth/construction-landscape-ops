@@ -3,21 +3,27 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
+import { deliverCampaignEmails } from "@/actions/email";
 import {
   applyCampaignDateTransitions,
   ensureCampaignStages,
+  isCampaignAdHocSendAllowed,
   isCampaignAudienceLocked,
   isCampaignCommunicationsLocked,
   isCampaignEndDateLocked,
   isCampaignIdentityLocked,
   statusForActiveStage,
 } from "@/lib/campaign-lifecycle";
+import { resolveCampaignRecipients } from "@/lib/campaign-recipients";
 import { newId } from "@/lib/db";
+import { isEmailConfigured } from "@/lib/email";
 import { dateInputValue } from "@/lib/format";
 import { envSql, sharedTables, sql } from "@/lib/repo";
 import type {
   Asset,
   Campaign,
+  CampaignCommunication,
+  CampaignCommunicationSendStatus,
   CampaignStage,
   CampaignStageKey,
 } from "@/lib/types";
@@ -61,6 +67,16 @@ function redirectCampaignStageError(campaignId: string, reason: string): never {
 
 function redirectCampaignSaveError(campaignId: string, reason: string): never {
   redirect(`/campaigns/${campaignId}?save=error&reason=${reason}`);
+}
+
+function redirectCampaignAdHoc(
+  campaignId: string,
+  result: "sent" | "error",
+  reason?: string,
+): never {
+  const params = new URLSearchParams({ adhoc: result });
+  if (reason) params.set("reason", reason);
+  redirect(`/campaigns/${campaignId}?${params.toString()}`);
 }
 
 function redirectNewCampaignError(reason: string): never {
@@ -355,8 +371,9 @@ export async function addCampaignCommunication(formData: FormData) {
 
   await envSql((t) => ({
     text: `insert into ${t.campaign_communications}
-      (id, campaign_id, asset_id, channel, name, subject, body, scheduled_on, sort_order)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      (id, campaign_id, asset_id, channel, name, subject, body, scheduled_on,
+       intent, send_status, sort_order)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, 'scheduled', 'planned', $9)`,
     params: [
       newId(),
       campaignId,
@@ -519,4 +536,188 @@ export async function removeCampaignRecipientGroup(formData: FormData) {
   }));
 
   revalidateCampaign(campaignId);
+}
+
+async function markCommunicationSend(
+  campaignId: string,
+  communicationId: string,
+  status: CampaignCommunicationSendStatus,
+  result: string,
+  sentAt: string | null,
+) {
+  await envSql((t) => ({
+    text: `update ${t.campaign_communications} set
+      send_status = $3,
+      send_result = $4,
+      sent_at = $5,
+      updated_at = now()
+     where id = $1 and campaign_id = $2`,
+    params: [communicationId, campaignId, status, result, sentAt],
+  }));
+  await envSql((t) => ({
+    text: `update ${t.campaigns} set updated_at = now() where id = $1`,
+    params: [campaignId],
+  }));
+}
+
+/**
+ * Create and attempt to send an ad hoc email while In flight.
+ * Uses Resend when recipient groups resolve to contact emails; otherwise
+ * records blocked_placeholder (audience is still placeholder-sourced).
+ */
+export async function sendCampaignAdHocCommunication(formData: FormData) {
+  const viewer = await requireViewer();
+  const campaignId = str(formData, "campaign_id");
+  if (!campaignId) throw new Error("Campaign is required");
+
+  await applyCampaignDateTransitions();
+  const campaign = await getCampaignRow(campaignId);
+  if (!campaign) throw new Error("Campaign not found in this environment");
+  await ensureCampaignStages(campaign.environment, campaign.id, campaign.status);
+  const stages = await listStagesForCampaign(campaignId);
+  if (!isCampaignAdHocSendAllowed(stages)) {
+    redirectCampaignAdHoc(campaignId, "error", "not_in_flight");
+  }
+
+  const existingId = str(formData, "id");
+  let communicationId = existingId;
+  let subject = str(formData, "subject");
+  let body = str(formData, "body");
+  let name = str(formData, "name");
+  let assetId: string | null = str(formData, "asset_id") || null;
+
+  if (existingId) {
+    const rows = await envSql<CampaignCommunication>((t) => ({
+      text: `select * from ${t.campaign_communications}
+             where id = $1 and campaign_id = $2`,
+      params: [existingId, campaignId],
+    }));
+    const existing = rows[0];
+    if (!existing) throw new Error("Communication not found");
+    if (existing.intent !== "ad_hoc") {
+      redirectCampaignAdHoc(campaignId, "error", "not_ad_hoc");
+    }
+    subject = subject || existing.subject;
+    body = body || existing.body;
+    name = name || existing.name;
+    assetId = existing.asset_id;
+  } else {
+    if (assetId) {
+      const shared = sharedTables();
+      const assets = await sql<Asset>(
+        `select * from ${shared.assets} where id = $1`,
+        [assetId],
+      );
+      const asset = assets[0];
+      if (!asset) throw new Error("Asset not found");
+      subject = subject || asset.subject;
+      body = body || asset.body;
+      name = name || asset.name;
+    }
+
+    if (!subject || !body) {
+      redirectCampaignAdHoc(campaignId, "error", "missing_fields");
+    }
+
+    const sortRows = await envSql<{ next: string }>((t) => ({
+      text: `select coalesce(max(sort_order), 0) + 1 as next
+             from ${t.campaign_communications}
+             where campaign_id = $1`,
+      params: [campaignId],
+    }));
+
+    communicationId = newId();
+    await envSql((t) => ({
+      text: `insert into ${t.campaign_communications}
+        (id, campaign_id, asset_id, channel, name, subject, body, scheduled_on,
+         intent, send_status, send_result, sort_order)
+       values ($1, $2, $3, 'email', $4, $5, $6, null,
+               'ad_hoc', 'planned', '', $7)`,
+      params: [
+        communicationId,
+        campaignId,
+        assetId,
+        name || "Ad hoc email",
+        subject,
+        body,
+        Number(sortRows[0]?.next ?? 1),
+      ],
+    }));
+  }
+
+  if (!subject || !body) {
+    redirectCampaignAdHoc(campaignId, "error", "missing_fields");
+  }
+
+  const resolution = await resolveCampaignRecipients(campaignId);
+  if (resolution.recipients.length === 0) {
+    const resultMessage =
+      resolution.reason === "no_groups"
+        ? "No recipient groups on this campaign. Ad hoc compose saved; audience sourcing is still placeholder — no emails to deliver."
+        : resolution.reason === "placeholder"
+          ? `Recipient groups (${resolution.groupCount}) are still placeholders with no CRM emails. Ad hoc compose saved; delivery waits on real audience sourcing.`
+          : "Recipient groups did not resolve any emails. Ad hoc compose saved without delivery.";
+    await markCommunicationSend(
+      campaignId,
+      communicationId,
+      "blocked_placeholder",
+      resultMessage,
+      null,
+    );
+    revalidateCampaign(campaignId);
+    redirectCampaignAdHoc(campaignId, "error", "placeholder");
+  }
+
+  if (!isEmailConfigured()) {
+    await markCommunicationSend(
+      campaignId,
+      communicationId,
+      "failed",
+      "Email is not configured (RESEND_API_KEY / RESEND_FROM). Ad hoc compose saved.",
+      null,
+    );
+    revalidateCampaign(campaignId);
+    redirectCampaignAdHoc(campaignId, "error", "not_configured");
+  }
+
+  const blast = await deliverCampaignEmails({
+    recipients: resolution.recipients,
+    subject,
+    body,
+    createdBy: viewer.sub,
+  });
+
+  if (blast.sent > 0 && blast.failed === 0) {
+    await markCommunicationSend(
+      campaignId,
+      communicationId,
+      "sent",
+      `Sent to ${blast.sent} recipient${blast.sent === 1 ? "" : "s"} via Resend.`,
+      new Date().toISOString(),
+    );
+    revalidateCampaign(campaignId);
+    redirectCampaignAdHoc(campaignId, "sent");
+  }
+
+  if (blast.sent > 0) {
+    await markCommunicationSend(
+      campaignId,
+      communicationId,
+      "partial",
+      `Sent ${blast.sent}, failed ${blast.failed}, skipped ${blast.skipped}.`,
+      new Date().toISOString(),
+    );
+    revalidateCampaign(campaignId);
+    redirectCampaignAdHoc(campaignId, "error", "partial");
+  }
+
+  await markCommunicationSend(
+    campaignId,
+    communicationId,
+    "failed",
+    `Send failed for all ${blast.failed} recipient${blast.failed === 1 ? "" : "s"}.`,
+    null,
+  );
+  revalidateCampaign(campaignId);
+  redirectCampaignAdHoc(campaignId, "error", "send_failed");
 }
