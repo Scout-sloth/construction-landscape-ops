@@ -7,6 +7,7 @@ import {
   addCampaignRecipientGroup,
   advanceCampaignStage,
   deleteCampaign,
+  logCampaignCommunicationReply,
   removeCampaignCommunication,
   removeCampaignRecipientGroup,
   sendCampaignAdHocCommunication,
@@ -23,16 +24,24 @@ import {
   isCampaignIdentityLocked,
 } from "@/lib/campaign-lifecycle";
 import { isEmailConfigured } from "@/lib/email";
-import { dateInputValue, formatDate } from "@/lib/format";
+import {
+  dateInputValue,
+  formatDate,
+  formatDateTime,
+  localDateTimeInputValue,
+} from "@/lib/format";
 import { listAssets } from "@/lib/queries/assets";
 import {
   getCampaign,
+  listCampaignCommunicationReplies,
   listCampaignCommunications,
   listCampaignRecipientGroups,
   listCampaignStages,
 } from "@/lib/queries/campaigns";
 import {
   CAMPAIGN_CHANNEL_OPTIONS,
+  type CampaignCommunication,
+  type CampaignCommunicationReply,
   formatCampaignChannel,
   formatCampaignCommunicationIntent,
   formatCampaignSendStatus,
@@ -121,6 +130,198 @@ function adHocMessage(
   }
 }
 
+function replyMessage(
+  reply: string | undefined,
+  reason: string | undefined,
+): { kind: "ok" | "warn"; text: string } | null {
+  if (reply === "logged") {
+    return {
+      kind: "ok",
+      text: "Reply logged under the communication. Replier was added or matched in Clients.",
+    };
+  }
+  if (reply !== "error") return null;
+  switch (reason) {
+    case "not_monitoring":
+      return {
+        kind: "warn",
+        text: "Log reply is available while the campaign is In flight or in Closeout & monitoring.",
+      };
+    case "missing_email":
+      return {
+        kind: "warn",
+        text: "From email is required to log a reply.",
+      };
+    case "invalid_email":
+      return {
+        kind: "warn",
+        text: "Enter a valid from email for the reply.",
+      };
+    case "communication_not_found":
+      return {
+        kind: "warn",
+        text: "That communication was not found on this campaign.",
+      };
+    case "campaign_mismatch":
+      return {
+        kind: "warn",
+        text: "The reply does not match this campaign.",
+      };
+    default:
+      return {
+        kind: "warn",
+        text: "Could not log the reply. Check the form and try again.",
+      };
+  }
+}
+
+function CommunicationReplyPanel({
+  campaignId,
+  communication,
+  replies,
+  defaultOpen,
+}: {
+  campaignId: string;
+  communication: CampaignCommunication;
+  replies: CampaignCommunicationReply[];
+  defaultOpen?: boolean;
+}) {
+  const defaultOccurredAt = localDateTimeInputValue();
+  return (
+    <details className="reply-panel" open={defaultOpen || replies.length > 0}>
+      <summary className="reply-panel-summary">
+        <span>
+          <strong>{communication.name || "Untitled"}</strong>
+          <span className="muted" style={{ marginLeft: "0.5rem", fontSize: "0.88rem" }}>
+            {formatCampaignCommunicationIntent(communication.intent)}
+            {communication.subject ? ` · ${communication.subject}` : ""}
+          </span>
+        </span>
+        <span className="badge">
+          {replies.length} {replies.length === 1 ? "reply" : "replies"}
+        </span>
+      </summary>
+
+      <div className="reply-panel-body stack" style={{ gap: "0.85rem" }}>
+        {replies.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>
+            No replies logged yet.
+          </p>
+        ) : (
+          <ul className="reply-list">
+            {replies.map((item) => (
+              <li key={item.id} className="reply-item">
+                <div className="row space-between wrap" style={{ gap: "0.5rem" }}>
+                  <div>
+                    <strong>
+                      {item.from_name || item.contact_name || item.from_email}
+                    </strong>
+                    <span className="muted" style={{ marginLeft: "0.4rem", fontSize: "0.85rem" }}>
+                      {item.from_email}
+                    </span>
+                  </div>
+                  <span className="muted" style={{ fontSize: "0.85rem" }}>
+                    {formatDateTime(item.occurred_at)}
+                    {" · "}
+                    {item.source === "webhook" ? "Webhook" : "Manual"}
+                  </span>
+                </div>
+                {item.subject ? (
+                  <div style={{ fontWeight: 600, marginTop: "0.25rem" }}>{item.subject}</div>
+                ) : null}
+                {item.body ? (
+                  <p className="muted" style={{ margin: "0.35rem 0 0", whiteSpace: "pre-wrap" }}>
+                    {item.body}
+                  </p>
+                ) : null}
+                {item.contact_id ? (
+                  <div style={{ marginTop: "0.4rem" }}>
+                    <Link href={`/crm/${item.contact_id}`} className="muted" style={{ fontSize: "0.85rem" }}>
+                      Open in Clients
+                    </Link>
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <form
+          action={logCampaignCommunicationReply}
+          className="stack reply-log-form"
+          autoComplete="off"
+        >
+          <input type="hidden" name="campaign_id" value={campaignId} />
+          <input type="hidden" name="communication_id" value={communication.id} />
+          <h3 style={{ margin: 0, fontSize: "0.98rem" }}>Log reply</h3>
+          <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
+            Manual MVP until Resend inbound is fully wired. Creates or matches a CRM
+            client by email.
+          </p>
+          <div className="form-grid">
+            <div className="field">
+              <label htmlFor={`from_email_${communication.id}`}>From email</label>
+              <input
+                id={`from_email_${communication.id}`}
+                name="from_email"
+                type="email"
+                required
+                placeholder="replier@example.com"
+                autoComplete="off"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor={`from_name_${communication.id}`}>From name</label>
+              <input
+                id={`from_name_${communication.id}`}
+                name="from_name"
+                type="text"
+                placeholder="Optional"
+                autoComplete="off"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor={`reply_subject_${communication.id}`}>Subject</label>
+              <input
+                id={`reply_subject_${communication.id}`}
+                name="subject"
+                type="text"
+                placeholder="Re: …"
+                autoComplete="off"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor={`occurred_at_${communication.id}`}>Received</label>
+              <input
+                id={`occurred_at_${communication.id}`}
+                name="occurred_at"
+                type="datetime-local"
+                defaultValue={defaultOccurredAt}
+                autoComplete="off"
+              />
+            </div>
+            <div className="field" style={{ gridColumn: "1 / -1" }}>
+              <label htmlFor={`reply_body_${communication.id}`}>Message</label>
+              <textarea
+                id={`reply_body_${communication.id}`}
+                name="body"
+                rows={3}
+                placeholder="Reply body"
+                autoComplete="off"
+              />
+            </div>
+          </div>
+          <div>
+            <button className="btn btn-secondary" type="submit">
+              Log reply
+            </button>
+          </div>
+        </form>
+      </div>
+    </details>
+  );
+}
+
 export default function CampaignDetailPage({
   params,
   searchParams,
@@ -130,6 +331,7 @@ export default function CampaignDetailPage({
     stage?: string;
     save?: string;
     adhoc?: string;
+    reply?: string;
     reason?: string;
   }>;
 }) {
@@ -149,20 +351,28 @@ async function CampaignDetail({
     stage?: string;
     save?: string;
     adhoc?: string;
+    reply?: string;
     reason?: string;
   }>;
 }) {
   const { id } = await params;
   const query = await searchParams;
   await connection();
-  const [campaign, stages, communications, recipientGroups, emailAssets] =
-    await Promise.all([
-      getCampaign(id),
-      listCampaignStages(id),
-      listCampaignCommunications(id),
-      listCampaignRecipientGroups(id),
-      listAssets("email"),
-    ]);
+  const [
+    campaign,
+    stages,
+    communications,
+    recipientGroups,
+    emailAssets,
+    replies,
+  ] = await Promise.all([
+    getCampaign(id),
+    listCampaignStages(id),
+    listCampaignCommunications(id),
+    listCampaignRecipientGroups(id),
+    listAssets("email"),
+    listCampaignCommunicationReplies(id),
+  ]);
   if (!campaign) notFound();
 
   const identityLocked = isCampaignIdentityLocked(stages);
@@ -183,6 +393,12 @@ async function CampaignDetail({
   const adHocCommunications = communications.filter(
     (item) => item.intent === "ad_hoc",
   );
+  const repliesByCommunication = new Map<string, CampaignCommunicationReply[]>();
+  for (const reply of replies) {
+    const list = repliesByCommunication.get(reply.communication_id) ?? [];
+    list.push(reply);
+    repliesByCommunication.set(reply.communication_id, list);
+  }
   const dateRangeLabel =
     campaign.start_date || campaign.end_date
       ? `${formatDate(campaign.start_date) || "—"} → ${formatDate(campaign.end_date) || "—"}`
@@ -192,6 +408,7 @@ async function CampaignDetail({
   const saveError =
     query.save === "error" ? saveErrorMessage(query.reason) : null;
   const adhocNotice = adHocMessage(query.adhoc, query.reason);
+  const replyNotice = replyMessage(query.reply, query.reason);
   const bannerError = saveError || stageError;
 
   return (
@@ -220,6 +437,16 @@ async function CampaignDetail({
           style={{ alignSelf: "flex-start" }}
         >
           {adhocNotice.text}
+        </p>
+      ) : null}
+
+      {replyNotice ? (
+        <p
+          className={replyNotice.kind === "ok" ? "badge badge-live" : "badge badge-warn"}
+          role="status"
+          style={{ alignSelf: "flex-start" }}
+        >
+          {replyNotice.text}
         </p>
       ) : null}
 
@@ -886,14 +1113,36 @@ async function CampaignDetail({
 
       {activeKey === "in_flight" || activeKey === "closeout" ? (
         <section className="panel animate-rise stagger-2" style={{ padding: "1.25rem" }}>
-          <h2 className="h-display" style={{ margin: "0 0 0.5rem", fontSize: "1.2rem" }}>
-            {activeKey === "closeout" ? "Closeout & monitoring" : "In flight"}
-          </h2>
-          <p className="muted" style={{ marginTop: 0 }}>
-            {activeKey === "in_flight"
-              ? `Scheduled activities window${campaign.end_date ? ` until ${formatDate(campaign.end_date)}` : ""}. Attach scheduled communications above, or use Ad hoc send for immediate compose/send. Completing this stage (or reaching the end date) moves into Closeout & monitoring.`
-              : "Scheduled activities have ended. Communications and recipient groups are locked; ad hoc send is In flight only. This stage stays open for response monitoring — it is not a terminal archive. Response logging lands in a later slice."}
-          </p>
+          <div className="row space-between wrap" style={{ marginBottom: "0.75rem", gap: "0.75rem" }}>
+            <div>
+              <h2 className="h-display" style={{ margin: 0, fontSize: "1.2rem" }}>
+                {activeKey === "closeout" ? "Closeout & monitoring" : "In flight · replies"}
+              </h2>
+              <p className="muted" style={{ margin: "0.35rem 0 0" }}>
+                {activeKey === "in_flight"
+                  ? `Scheduled activities window${campaign.end_date ? ` until ${formatDate(campaign.end_date)}` : ""}. Log replies under each communication below; repliers are upserted into Clients by email.`
+                  : "Scheduled activities have ended. Communications stay locked, but reply logging stays open. Expand a communication to review replies or log one manually."}
+              </p>
+            </div>
+            <span className="badge">{replies.length} total</span>
+          </div>
+
+          {communications.length === 0 ? (
+            <p className="muted" style={{ margin: 0 }}>
+              Attach a scheduled or ad hoc communication first, then log replies here.
+            </p>
+          ) : (
+            <div className="stack" style={{ gap: "0.75rem" }}>
+              {communications.map((item) => (
+                <CommunicationReplyPanel
+                  key={item.id}
+                  campaignId={campaign.id}
+                  communication={item}
+                  replies={repliesByCommunication.get(item.id) ?? []}
+                />
+              ))}
+            </div>
+          )}
         </section>
       ) : null}
 

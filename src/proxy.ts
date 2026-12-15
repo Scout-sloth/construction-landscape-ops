@@ -4,6 +4,15 @@ import { hasValidSessionCookie, SESSION_COOKIE } from "@/lib/session";
 
 const PUBLIC_PATHS = new Set(["/login", "/auth/clear-session"]);
 
+function isPublicPath(pathname: string): boolean {
+  if (PUBLIC_PATHS.has(pathname)) return true;
+  // Resend inbound stub — auth via optional RESEND_WEBHOOK_SECRET, not session.
+  if (pathname === "/api/webhooks/resend" || pathname.startsWith("/api/webhooks/resend/")) {
+    return true;
+  }
+  return false;
+}
+
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (
@@ -17,7 +26,7 @@ export function proxy(request: NextRequest) {
   const authed = hasValidSessionCookie(
     request.cookies.get(SESSION_COOKIE)?.value,
   );
-  const isPublic = PUBLIC_PATHS.has(pathname);
+  const isPublic = isPublicPath(pathname);
 
   if (!authed && !isPublic) {
     const login = new URL("/login", request.url);

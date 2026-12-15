@@ -50,7 +50,8 @@ export async function sql<T = Record<string, unknown>>(
  * After 011_drop_campaigns, do not sentinel old campaign_* tables — repairing
  * 007/009/010 would recreate them. Assets remain via 008's public.assets only.
  * Fresh campaigns live in 012_campaigns.sql; stages in 015_campaign_stages.sql;
- * ad hoc communication columns in 016_campaign_ad_hoc_communications.sql.
+ * ad hoc communication columns in 016_campaign_ad_hoc_communications.sql;
+ * communication replies in 017_campaign_communication_replies.sql.
  */
 const MIGRATION_SENTINELS: Record<string, Array<[string, string]>> = {
   "008_campaign_assets.sql": [["public", "assets"]],
@@ -65,6 +66,10 @@ const MIGRATION_SENTINELS: Record<string, Array<[string, string]>> = {
   "015_campaign_stages.sql": [
     ["live", "campaign_stages"],
     ["sandbox", "campaign_stages"],
+  ],
+  "017_campaign_communication_replies.sql": [
+    ["live", "campaign_communication_replies"],
+    ["sandbox", "campaign_communication_replies"],
   ],
 };
 

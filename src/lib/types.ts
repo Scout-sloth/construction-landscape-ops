@@ -229,6 +229,27 @@ export type CampaignCommunication = {
   updated_at: string;
 };
 
+/** How a campaign communication reply was captured. */
+export type CampaignCommunicationReplySource = "manual" | "webhook";
+
+/** Inbound or manually logged reply nested under a campaign communication. */
+export type CampaignCommunicationReply = {
+  id: string;
+  communication_id: string;
+  campaign_id: string;
+  contact_id: string | null;
+  contact_name?: string | null;
+  from_email: string;
+  from_name: string;
+  subject: string;
+  body: string;
+  source: CampaignCommunicationReplySource;
+  provider_message_id: string | null;
+  occurred_at: string;
+  created_by: string;
+  created_at: string;
+};
+
 /**
  * Target recipient group. source_kind is always `placeholder` until real
  * audience sourcing lands — do not treat these as live CRM segments.

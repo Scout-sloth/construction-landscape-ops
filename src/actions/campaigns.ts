@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
 import { deliverCampaignEmails } from "@/lib/email/campaign-delivery";
+import { recordCampaignCommunicationReply } from "@/lib/email/inbound-reply";
 import {
   applyCampaignDateTransitions,
   ensureCampaignStages,
@@ -17,7 +18,7 @@ import {
 import { resolveCampaignRecipients } from "@/lib/campaign-recipients";
 import { newId } from "@/lib/db";
 import { isEmailConfigured } from "@/lib/email";
-import { dateInputValue } from "@/lib/format";
+import { dateInputValue, parsePacificDateTime } from "@/lib/format";
 import { envSql, sharedTables, sql } from "@/lib/repo";
 import type {
   Asset,
@@ -75,6 +76,16 @@ function redirectCampaignAdHoc(
   reason?: string,
 ): never {
   const params = new URLSearchParams({ adhoc: result });
+  if (reason) params.set("reason", reason);
+  redirect(`/campaigns/${campaignId}?${params.toString()}`);
+}
+
+function redirectCampaignReply(
+  campaignId: string,
+  result: "logged" | "error",
+  reason?: string,
+): never {
+  const params = new URLSearchParams({ reply: result });
   if (reason) params.set("reason", reason);
   redirect(`/campaigns/${campaignId}?${params.toString()}`);
 }
@@ -720,4 +731,60 @@ export async function sendCampaignAdHocCommunication(formData: FormData) {
   );
   revalidateCampaign(campaignId);
   redirectCampaignAdHoc(campaignId, "error", "send_failed");
+}
+
+/**
+ * Manual MVP: log an inbound reply under a communication (In flight / Closeout).
+ * Upserts a CRM contact by email so the replier appears on the clients list.
+ */
+export async function logCampaignCommunicationReply(formData: FormData) {
+  const viewer = await requireViewer();
+  const campaignId = str(formData, "campaign_id");
+  const communicationId = str(formData, "communication_id");
+  if (!campaignId || !communicationId) {
+    throw new Error("Campaign and communication are required");
+  }
+
+  await applyCampaignDateTransitions();
+  const campaign = await getCampaignRow(campaignId);
+  if (!campaign) throw new Error("Campaign not found in this environment");
+  await ensureCampaignStages(campaign.environment, campaign.id, campaign.status);
+  const stages = await listStagesForCampaign(campaignId);
+  const activeKey = stages.find((s) => s.status === "active")?.stage_key;
+  if (activeKey !== "in_flight" && activeKey !== "closeout") {
+    redirectCampaignReply(campaignId, "error", "not_monitoring");
+  }
+
+  const fromEmail = str(formData, "from_email");
+  if (!fromEmail) {
+    redirectCampaignReply(campaignId, "error", "missing_email");
+  }
+
+  const occurredRaw = str(formData, "occurred_at");
+  const occurredAt = occurredRaw
+    ? parsePacificDateTime(occurredRaw)
+    : new Date();
+
+  const result = await recordCampaignCommunicationReply({
+    communicationId,
+    campaignId,
+    fromEmail,
+    fromName: str(formData, "from_name"),
+    subject: str(formData, "subject"),
+    body: str(formData, "body"),
+    source: "manual",
+    occurredAt,
+    createdBy: viewer.sub,
+  });
+
+  if (!result.ok) {
+    redirectCampaignReply(campaignId, "error", result.error);
+  }
+
+  revalidatePath("/crm");
+  if (result.contact.id) {
+    revalidatePath(`/crm/${result.contact.id}`);
+  }
+  revalidateCampaign(campaignId);
+  redirectCampaignReply(campaignId, "logged");
 }

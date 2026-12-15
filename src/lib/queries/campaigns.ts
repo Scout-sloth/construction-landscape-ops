@@ -8,6 +8,7 @@ import { ensureSeedData } from "../seed";
 import type {
   Campaign,
   CampaignCommunication,
+  CampaignCommunicationReply,
   CampaignRecipientGroup,
   CampaignStage,
 } from "../types";
@@ -140,6 +141,18 @@ export async function listCampaignRecipientGroups(campaignId: string) {
      from ${t.campaign_recipient_groups}
      where campaign_id = $1
      order by sort_order asc, created_at asc`,
+    params: [campaignId],
+  }));
+}
+
+export async function listCampaignCommunicationReplies(campaignId: string) {
+  await ensureSeedData();
+  return envSql<CampaignCommunicationReply>((t) => ({
+    text: `select r.*, c.name as contact_name
+     from ${t.campaign_communication_replies} r
+     left join ${t.contacts} c on c.id = r.contact_id
+     where r.campaign_id = $1
+     order by r.occurred_at desc, r.created_at desc`,
     params: [campaignId],
   }));
 }

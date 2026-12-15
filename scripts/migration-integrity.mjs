@@ -7,7 +7,8 @@
  * After 011_drop_campaigns, do not sentinel old campaign_* tables — repairing
  * 007/009/010 would recreate them. Assets remain via 008's public.assets
  * sentinel only. Fresh campaigns are repaired via 012_campaigns.sql;
- * stages via 015_campaign_stages.sql; ad hoc cols via 016.
+ * stages via 015_campaign_stages.sql; ad hoc cols via 016;
+ * replies via 017_campaign_communication_replies.sql.
  */
 export const MIGRATION_SENTINELS = {
   "008_campaign_assets.sql": [["public", "assets"]],
@@ -22,6 +23,10 @@ export const MIGRATION_SENTINELS = {
   "015_campaign_stages.sql": [
     ["live", "campaign_stages"],
     ["sandbox", "campaign_stages"],
+  ],
+  "017_campaign_communication_replies.sql": [
+    ["live", "campaign_communication_replies"],
+    ["sandbox", "campaign_communication_replies"],
   ],
 };
 

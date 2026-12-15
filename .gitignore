@@ -17,6 +17,7 @@ npm-debug.log*
 /out/
 *.pem
 .pglite/
+.pglite.corrupt*/
 .pnp.*
 /.pnp
 .pnpm-debug.log*
