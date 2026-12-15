@@ -1,6 +1,7 @@
 import { newId } from "@/lib/db";
 import type { AppEnvironment } from "@/lib/environment";
 import { sendEmail } from "@/lib/email";
+import { buildCampaignReplyTo } from "@/lib/email/inbound-address";
 import { envSql } from "@/lib/repo";
 
 export type CampaignEmailRecipient = {
@@ -98,6 +99,7 @@ async function deliverToContact(
     subject: string;
     body: string;
     createdBy: string;
+    replyTo?: string;
   },
   environment?: AppEnvironment,
 ): Promise<{ ok: true; messageId: string } | { ok: false; error: string }> {
@@ -112,6 +114,7 @@ async function deliverToContact(
       subject: input.subject,
       text: input.body,
       html: textToHtml(input.body),
+      ...(input.replyTo ? { replyTo: input.replyTo } : {}),
     });
     await logEmailInteraction(
       {
@@ -135,6 +138,8 @@ async function deliverToContact(
 /**
  * Blast the same subject/body to resolved campaign contacts via Resend.
  * Skips blank emails; returns per-recipient outcomes for partial sends.
+ * When communicationId + environment are set and RESEND_INBOUND_DOMAIN is
+ * configured, Reply-To plus-addresses route inbound replies to that row.
  */
 export async function deliverCampaignEmails(input: {
   recipients: CampaignEmailRecipient[];
@@ -142,6 +147,7 @@ export async function deliverCampaignEmails(input: {
   body: string;
   createdBy: string;
   environment?: AppEnvironment;
+  communicationId?: string;
 }): Promise<{
   sent: number;
   failed: number;
@@ -152,6 +158,10 @@ export async function deliverCampaignEmails(input: {
   let failed = 0;
   let skipped = 0;
   const messageIds: string[] = [];
+  const replyTo =
+    input.communicationId && input.environment
+      ? buildCampaignReplyTo(input.communicationId, input.environment)
+      : undefined;
 
   for (const contact of input.recipients) {
     if (!contact.email.trim()) {
@@ -164,6 +174,7 @@ export async function deliverCampaignEmails(input: {
         subject: input.subject,
         body: input.body,
         createdBy: input.createdBy,
+        replyTo,
       },
       input.environment,
     );

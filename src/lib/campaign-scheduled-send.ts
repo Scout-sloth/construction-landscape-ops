@@ -181,6 +181,7 @@ export async function processDueScheduledCampaignEmails(
       body,
       createdBy: item.created_by || "system:scheduled",
       environment: env,
+      communicationId: item.id,
     });
 
     if (blast.sent > 0 && blast.failed === 0) {

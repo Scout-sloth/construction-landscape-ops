@@ -97,8 +97,8 @@ async function IntegrationsContent({
               <p className="muted" style={{ minHeight: "3.2rem" }}>
                 {isEmail
                   ? live
-                    ? "Resend provider is configured from local environment variables."
-                    : "Set RESEND_API_KEY and RESEND_FROM in .env.local to enable outbound email."
+                    ? "Resend outbound is live from .env.local. For reply ingest, set RESEND_INBOUND_DOMAIN + RESEND_WEBHOOK_SECRET (signing secret from the Resend webhook details page) and point email.received at /api/webhooks/resend."
+                    : "Set RESEND_API_KEY and RESEND_FROM in .env.local to enable outbound email. Optional inbound: RESEND_INBOUND_DOMAIN and RESEND_WEBHOOK_SECRET."
                   : item.description}
               </p>
               <div className="row space-between wrap" style={{ marginTop: "1.1rem" }}>

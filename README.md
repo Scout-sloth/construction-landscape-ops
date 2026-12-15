@@ -50,6 +50,16 @@ Open [http://localhost:3000](http://localhost:3000). Sign in with local demo use
 - Integrations → **Send test email**, or CRM contact → **Send email**.
 - With `onboarding@resend.dev`, Resend delivers only to the email on your Resend account.
 
+### Inbound campaign replies (Resend)
+
+1. In Resend → **Emails** → **Receiving**, copy your `*.resend.app` receiving domain (or verify a custom MX domain).
+2. Set `RESEND_INBOUND_DOMAIN` in `.env.local` to that domain (no `https://`, no path).
+3. Campaign sends then set **Reply-To** to `plotline+{live|sandbox}+{communicationId}@{domain}` so replies map to the right communication.
+4. Add a webhook: Resend → **Webhooks** → **Add Webhook** → URL `https://<public-host>/api/webhooks/resend` → event **`email.received`**.
+5. Copy the webhook **signing secret** (`whsec_…`) into `RESEND_WEBHOOK_SECRET` (never paste secrets into chat). Restart `npm run dev`.
+6. Localhost is not reachable from Resend — use a tunnel (`ngrok http 3000` or `cloudflared tunnel --url http://localhost:3000`) and put that HTTPS origin in the webhook URL. Neither tool was installed on this machine when inbound was wired; install one if you need live webhook tests locally.
+7. Manual **Log reply** on the campaign page still works without inbound.
+
 ### Scheduled campaign emails (local MVP)
 
 When a campaign is **In flight**, scheduled email rows with `scheduled_on` on or before today’s Pacific date are processed automatically when you open **Campaigns** list or a campaign detail page (same maintenance pass as end-date closeout). Placeholder recipient groups record **Blocked (placeholder audience)** with an explicit result message — not a silent no-op. When groups resolve to CRM emails and Resend is configured, delivery uses the existing Resend adapter.

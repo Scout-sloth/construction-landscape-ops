@@ -255,8 +255,9 @@ function CommunicationReplyPanel({
           <input type="hidden" name="communication_id" value={communication.id} />
           <h3 style={{ margin: 0, fontSize: "0.98rem" }}>Log reply</h3>
           <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
-            Manual MVP until Resend inbound is fully wired. Creates or matches a CRM
-            client by email.
+            Manual fallback when Resend inbound is not configured. Creates or matches
+            a CRM client by email. With RESEND_INBOUND_DOMAIN, campaign sends use a
+            Reply-To that routes replies into this communication automatically.
           </p>
           <div className="form-grid">
             <div className="field">

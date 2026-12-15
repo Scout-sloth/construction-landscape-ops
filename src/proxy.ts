@@ -6,7 +6,7 @@ const PUBLIC_PATHS = new Set(["/login", "/auth/clear-session"]);
 
 function isPublicPath(pathname: string): boolean {
   if (PUBLIC_PATHS.has(pathname)) return true;
-  // Resend inbound stub — auth via optional RESEND_WEBHOOK_SECRET, not session.
+  // Resend inbound — Svix/Bearer via optional RESEND_WEBHOOK_SECRET, not session.
   if (pathname === "/api/webhooks/resend" || pathname.startsWith("/api/webhooks/resend/")) {
     return true;
   }

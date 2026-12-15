@@ -696,6 +696,8 @@ export async function sendCampaignAdHocCommunication(formData: FormData) {
     subject,
     body,
     createdBy: viewer.sub,
+    environment: campaign.environment,
+    communicationId,
   });
 
   if (blast.sent > 0 && blast.failed === 0) {
