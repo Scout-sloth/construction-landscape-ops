@@ -1,3 +1,4 @@
+import type { AppEnvironment } from "./environment";
 import { envSql } from "./repo";
 import type { CampaignRecipientGroup } from "./types";
 
@@ -26,14 +27,18 @@ export type CampaignRecipientResolution = {
  */
 export async function resolveCampaignRecipients(
   campaignId: string,
+  environment?: AppEnvironment,
 ): Promise<CampaignRecipientResolution> {
-  const groups = await envSql<CampaignRecipientGroup>((t) => ({
-    text: `select *
+  const groups = await envSql<CampaignRecipientGroup>(
+    (t) => ({
+      text: `select *
      from ${t.campaign_recipient_groups}
      where campaign_id = $1
      order by sort_order asc, created_at asc`,
-    params: [campaignId],
-  }));
+      params: [campaignId],
+    }),
+    environment,
+  );
 
   if (groups.length === 0) {
     return {

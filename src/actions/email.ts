@@ -3,31 +3,21 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
-import { newId } from "@/lib/db";
-import { isEmailConfigured, sendEmail } from "@/lib/email";
+import {
+  deliverCampaignEmails as blastCampaignEmails,
+  type CampaignEmailRecipient,
+} from "@/lib/email/campaign-delivery";
+import { isEmailConfigured } from "@/lib/email";
 import { envSql } from "@/lib/repo";
+
+export type { CampaignEmailRecipient };
+export { blastCampaignEmails as deliverCampaignEmails };
 
 function str(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
-function textToHtml(text: string): string {
-  return `<p>${escapeHtml(text).replaceAll("\n", "<br />")}</p>`;
-}
-
-type ContactRecipient = {
-  id: string;
-  name: string;
-  email: string;
-};
+type ContactRecipient = CampaignEmailRecipient;
 
 async function loadContactRecipient(
   contactId: string,
@@ -39,147 +29,25 @@ async function loadContactRecipient(
   return contacts[0] ?? null;
 }
 
-const EMAIL_SNIPPET_MAX = 140;
-
-function bodySnippet(body: string, max = EMAIL_SNIPPET_MAX): string {
-  const compact = body.replace(/\s+/g, " ").trim();
-  if (!compact) return "";
-  if (compact.length <= max) return compact;
-  return `${compact.slice(0, Math.max(1, max - 1)).trimEnd()}…`;
-}
-
-function escapeLikePattern(value: string): string {
-  return value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
-}
-
-function emailInteractionSummary(
-  subject: string,
-  body: string,
-  messageId: string,
-): string {
-  const snippet = bodySnippet(body);
-  const head = subject.trim() || "(no subject)";
-  return snippet
-    ? `Email: ${head} — ${snippet} (id ${messageId})`
-    : `Email: ${head} (id ${messageId})`;
-}
-
-/**
- * Insert an email interaction for a successful send. Skips when an
- * interaction for the same provider message id already exists (idempotent).
- */
-async function logEmailInteraction(input: {
-  contactId: string;
-  subject: string;
-  body: string;
-  messageId: string;
-  createdBy: string;
-}) {
-  const summary = emailInteractionSummary(
-    input.subject,
-    input.body,
-    input.messageId,
-  );
-  const idMarker = `(id ${input.messageId})`;
-
-  await envSql((t) => ({
-    text: `insert into ${t.contact_interactions}
-      (id, contact_id, type, occurred_at, summary, created_by)
-     select $1, $2, 'email', $3, $4, $5
-     where not exists (
-       select 1
-       from ${t.contact_interactions}
-       where contact_id = $2
-         and type = 'email'
-         and summary like $6 escape '\\'
-     )`,
-    params: [
-      newId(),
-      input.contactId,
-      new Date().toISOString(),
-      summary,
-      input.createdBy,
-      `%${escapeLikePattern(idMarker)}`,
-    ],
-  }));
-}
-
 async function deliverToContact(input: {
   contact: ContactRecipient;
   subject: string;
   body: string;
   createdBy: string;
 }): Promise<{ ok: true; messageId: string } | { ok: false; error: string }> {
-  const to = input.contact.email.trim();
-  if (!to) {
+  if (!input.contact.email.trim()) {
     return { ok: false, error: "missing_to" };
   }
-
-  try {
-    const result = await sendEmail({
-      to,
-      subject: input.subject,
-      text: input.body,
-      html: textToHtml(input.body),
-    });
-    await logEmailInteraction({
-      contactId: input.contact.id,
-      subject: input.subject,
-      body: input.body,
-      messageId: result.id,
-      createdBy: input.createdBy,
-    });
-    return { ok: true, messageId: result.id };
-  } catch (err) {
-    const sendError = err instanceof Error ? err.message : "send_failed";
-    // Never log API keys; provider messages only.
-    console.error("[email] send failed:", sendError);
-    return { ok: false, error: "send_failed" };
+  const blast = await blastCampaignEmails({
+    recipients: [input.contact],
+    subject: input.subject,
+    body: input.body,
+    createdBy: input.createdBy,
+  });
+  if (blast.sent > 0 && blast.messageIds[0]) {
+    return { ok: true, messageId: blast.messageIds[0] };
   }
-}
-
-export type CampaignEmailRecipient = ContactRecipient;
-
-/**
- * Blast the same subject/body to resolved campaign contacts via Resend.
- * Skips blank emails; returns per-recipient outcomes for partial sends.
- */
-export async function deliverCampaignEmails(input: {
-  recipients: CampaignEmailRecipient[];
-  subject: string;
-  body: string;
-  createdBy: string;
-}): Promise<{
-  sent: number;
-  failed: number;
-  skipped: number;
-  messageIds: string[];
-}> {
-  let sent = 0;
-  let failed = 0;
-  let skipped = 0;
-  const messageIds: string[] = [];
-
-  for (const contact of input.recipients) {
-    if (!contact.email.trim()) {
-      skipped += 1;
-      continue;
-    }
-    const result = await deliverToContact({
-      contact,
-      subject: input.subject,
-      body: input.body,
-      createdBy: input.createdBy,
-    });
-    if (result.ok) {
-      sent += 1;
-      messageIds.push(result.messageId);
-    } else {
-      failed += 1;
-    }
-  }
-
-  return { sent, failed, skipped, messageIds };
+  return { ok: false, error: "send_failed" };
 }
 
 /** Production send from a client detail page. Recipient is always contact.email. */

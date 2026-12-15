@@ -2,6 +2,7 @@ import {
   applyCampaignDateTransitions,
   ensureCampaignStages,
 } from "../campaign-lifecycle";
+import { processDueScheduledCampaignEmails } from "../campaign-scheduled-send";
 import { envSql, sharedTables } from "../repo";
 import { ensureSeedData } from "../seed";
 import type {
@@ -11,9 +12,15 @@ import type {
   CampaignStage,
 } from "../types";
 
+/** Due scheduled sends first, then end-date closeout — same-day end still delivers. */
+async function runCampaignMaintenance() {
+  await processDueScheduledCampaignEmails();
+  await applyCampaignDateTransitions();
+}
+
 export async function listCampaigns() {
   await ensureSeedData();
-  await applyCampaignDateTransitions();
+  await runCampaignMaintenance();
   return envSql<Campaign>((t, environment) => ({
     text: `select c.*,
             $1::text as environment,
@@ -45,7 +52,7 @@ export async function listCampaigns() {
 
 export async function getCampaign(id: string) {
   await ensureSeedData();
-  await applyCampaignDateTransitions();
+  await runCampaignMaintenance();
   const rows = await envSql<Campaign>((t, environment) => ({
     text: `select c.*,
             $2::text as environment,
@@ -86,7 +93,7 @@ export async function getCampaign(id: string) {
 
 export async function listCampaignStages(campaignId: string) {
   await ensureSeedData();
-  await applyCampaignDateTransitions();
+  await runCampaignMaintenance();
   const campaign = await envSql<{ id: string; status: string; environment: string }>(
     (t, environment) => ({
       text: `select id, status, $2::text as environment from ${t.campaigns} where id = $1`,

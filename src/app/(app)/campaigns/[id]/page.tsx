@@ -390,7 +390,9 @@ async function CampaignDetail({
               Scheduled communications
             </h2>
             <p className="muted" style={{ margin: "0.35rem 0 0" }}>
-              Plan email sends on a date. Ad hoc send (In flight only) is separate below.
+              Plan email sends on a date. While In flight, due dates (Pacific) attempt
+              Resend delivery on campaign list/detail load — placeholder audiences record
+              a blocked status instead of a silent skip. Ad hoc send is separate below.
               {communicationsLocked
                 ? " Locked after leaving In flight."
                 : communicationsEditable
@@ -438,6 +440,8 @@ async function CampaignDetail({
                 <th>Kind</th>
                 <th>Channel</th>
                 <th>Planned send</th>
+                <th>Status</th>
+                <th>Result</th>
                 <th>Asset</th>
                 {communicationsLocked ? null : <th />}
               </tr>
@@ -489,6 +493,23 @@ async function CampaignDetail({
                         </button>
                       </form>
                     )}
+                  </td>
+                  <td>
+                    <span
+                      className={
+                        item.send_status === "sent"
+                          ? "badge badge-live"
+                          : item.send_status === "blocked_placeholder" ||
+                              item.send_status === "failed"
+                            ? "badge badge-warn"
+                            : "badge"
+                      }
+                    >
+                      {formatCampaignSendStatus(item.send_status)}
+                    </span>
+                  </td>
+                  <td className="muted" style={{ fontSize: "0.85rem", maxWidth: 320 }}>
+                    {item.send_result || "—"}
                   </td>
                   <td className="muted" style={{ fontSize: "0.88rem" }}>
                     {item.asset_id ? (

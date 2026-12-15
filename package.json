@@ -7,7 +7,9 @@
     "build": "next build && node scripts/migrate.mjs",
     "start": "next start",
     "migrate": "node scripts/migrate.mjs",
-    "lint": "eslint"
+    "lint": "eslint",
+    "jobs:due-scheduled-emails": "node scripts/run-due-scheduled-emails.mjs",
+    "smoke:scheduled-send": "node scripts/smoke-scheduled-send.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

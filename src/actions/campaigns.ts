@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
-import { deliverCampaignEmails } from "@/actions/email";
+import { deliverCampaignEmails } from "@/lib/email/campaign-delivery";
 import {
   applyCampaignDateTransitions,
   ensureCampaignStages,
