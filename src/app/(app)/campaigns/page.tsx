@@ -23,7 +23,7 @@ async function CampaignsContent() {
       <PageHeader
         eyebrow="Campaigns"
         title="Advertising campaigns"
-        description="Plan timed multi-channel campaigns. Mark Ready to launch to lock audiences and kickoff fields; start/end dates then drive Active and Completed automatically. Draft never auto-starts."
+        description="Four stages like projects: Define → Audience & communications → In flight → Closeout & monitoring. Advance with Complete; end date auto-moves into closeout. Monitoring stays open."
         actions={
           <Link className="btn" href="/campaigns/new">
             New campaign
@@ -45,6 +45,7 @@ async function CampaignsContent() {
             <thead>
               <tr>
                 <th>Name</th>
+                <th>Stage</th>
                 <th>Status</th>
                 <th>Dates</th>
                 <th>Communications</th>
@@ -58,7 +59,14 @@ async function CampaignsContent() {
                     <Link href={`/campaigns/${campaign.id}`}>{campaign.name}</Link>
                   </td>
                   <td>
-                    <span className="badge">{formatCampaignStatus(campaign.status)}</span>
+                    <span className="badge">
+                      {campaign.active_stage || "Queued"}
+                    </span>
+                  </td>
+                  <td>
+                    <span className="badge badge-muted">
+                      {formatCampaignStatus(campaign.status)}
+                    </span>
                   </td>
                   <td className="muted" style={{ fontSize: "0.88rem", whiteSpace: "nowrap" }}>
                     {campaign.start_date || campaign.end_date

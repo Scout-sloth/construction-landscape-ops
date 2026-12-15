@@ -14,12 +14,13 @@ export type Trade = "construction" | "landscaping";
 export type FollowUpStatus = "open" | "done";
 export type InteractionType = "call" | "email" | "note" | "meeting";
 export type IntegrationKey = "email" | "sms" | "sharepoint";
-export type CampaignStatus =
-  | "draft"
-  | "ready_to_launch"
-  | "active"
-  | "paused"
-  | "completed";
+/** Synced from the active campaign stage (not a free-form dropdown). */
+export type CampaignStatus = "planning" | "active" | "monitoring";
+export type CampaignStageKey =
+  | "define"
+  | "audience"
+  | "in_flight"
+  | "closeout";
 /** Delivery channel for a planned campaign communication. Email now; others later. */
 export type CampaignChannel = "email" | "sms" | "social" | "print" | (string & {});
 export type RecipientGroupSourceKind = "placeholder";
@@ -150,7 +151,53 @@ export type Campaign = {
   updated_at: string;
   communication_count?: number;
   recipient_group_count?: number;
+  active_stage?: string | null;
+  active_stage_key?: CampaignStageKey | null;
 };
+
+/** Fixed four-stage campaign rail (mirrors project_stages shape + stage_key). */
+export type CampaignStage = {
+  id: string;
+  campaign_id: string;
+  stage_key: CampaignStageKey;
+  name: string;
+  sort_order: number;
+  status: StageStatus;
+  checklist: string;
+  completed_at: string | null;
+};
+
+export const CAMPAIGN_STAGE_DEFS: {
+  key: CampaignStageKey;
+  name: string;
+  sort_order: number;
+  checklist: string;
+}[] = [
+  {
+    key: "define",
+    name: "Define",
+    sort_order: 1,
+    checklist: "Name, proposed start date, proposed end date",
+  },
+  {
+    key: "audience",
+    name: "Audience & communications",
+    sort_order: 2,
+    checklist: "Select recipient groups; define communications from assets",
+  },
+  {
+    key: "in_flight",
+    name: "In flight",
+    sort_order: 3,
+    checklist: "Scheduled activities window until the campaign end date",
+  },
+  {
+    key: "closeout",
+    name: "Closeout & monitoring",
+    sort_order: 4,
+    checklist: "Scheduled activities ended — monitor responses (stays open)",
+  },
+];
 
 /** Planned communication attached from an asset (channel extensible). */
 export type CampaignCommunication = {
@@ -234,11 +281,9 @@ export function parseAssetMetadata(
 }
 
 export const CAMPAIGN_STATUSES: { id: CampaignStatus; label: string }[] = [
-  { id: "draft", label: "Draft" },
-  { id: "ready_to_launch", label: "Ready to launch" },
+  { id: "planning", label: "Planning" },
   { id: "active", label: "Active" },
-  { id: "paused", label: "Paused" },
-  { id: "completed", label: "Completed" },
+  { id: "monitoring", label: "Monitoring" },
 ];
 
 /** Channels available in the UI today. Schema accepts other text values later. */

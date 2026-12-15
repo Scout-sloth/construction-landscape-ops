@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import {
   addCampaignCommunication,
   addCampaignRecipientGroup,
+  advanceCampaignStage,
   deleteCampaign,
   removeCampaignCommunication,
   removeCampaignRecipientGroup,
@@ -13,17 +14,22 @@ import {
 } from "@/actions/campaigns";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { PageHeader } from "@/components/page-header";
-import { isCampaignLaunchLocked } from "@/lib/campaign-lifecycle";
+import {
+  isCampaignAudienceLocked,
+  isCampaignCommunicationsLocked,
+  isCampaignDetailsLocked,
+  isCampaignEndDateLocked,
+} from "@/lib/campaign-lifecycle";
 import { dateInputValue, formatDate } from "@/lib/format";
 import { listAssets } from "@/lib/queries/assets";
 import {
   getCampaign,
   listCampaignCommunications,
   listCampaignRecipientGroups,
+  listCampaignStages,
 } from "@/lib/queries/campaigns";
 import {
   CAMPAIGN_CHANNEL_OPTIONS,
-  CAMPAIGN_STATUSES,
   formatCampaignChannel,
   formatCampaignStatus,
 } from "@/lib/types";
@@ -47,16 +53,21 @@ async function CampaignDetail({
 }) {
   const { id } = await params;
   await connection();
-  const [campaign, communications, recipientGroups, emailAssets] =
+  const [campaign, stages, communications, recipientGroups, emailAssets] =
     await Promise.all([
       getCampaign(id),
+      listCampaignStages(id),
       listCampaignCommunications(id),
       listCampaignRecipientGroups(id),
       listAssets("email"),
     ]);
   if (!campaign) notFound();
 
-  const locked = isCampaignLaunchLocked(campaign.status);
+  const detailsLocked = isCampaignDetailsLocked(stages);
+  const audienceLocked = isCampaignAudienceLocked(stages);
+  const communicationsLocked = isCampaignCommunicationsLocked(stages);
+  const endLocked = isCampaignEndDateLocked(stages);
+  const activeKey = stages.find((s) => s.status === "active")?.stage_key;
   const dateRangeLabel =
     campaign.start_date || campaign.end_date
       ? `${formatDate(campaign.start_date) || "—"} → ${formatDate(campaign.end_date) || "—"}`
@@ -67,7 +78,7 @@ async function CampaignDetail({
       <PageHeader
         eyebrow={`Campaigns · ${formatCampaignStatus(campaign.status)}`}
         title={campaign.name}
-        description={`${dateRangeLabel}. Preconfigure email communications from assets before the campaign starts. Recipient groups are placeholders only.`}
+        description={`${dateRangeLabel}. Stage: ${campaign.active_stage || "Queued"}.`}
         actions={
           <Link className="btn btn-secondary" href="/campaigns">
             All campaigns
@@ -75,116 +86,169 @@ async function CampaignDetail({
         }
       />
 
-      {locked ? (
+      {detailsLocked || audienceLocked ? (
         <div className="lock-banner animate-rise" role="status">
-          <strong>Locked for launch</strong>
+          <strong>Stage locks</strong>
           <span className="muted">
-            Name, notes, start date, and recipient groups are read-only. You can
-            still change status or end date, and add planned communications.
-            Ready-to-launch campaigns become Active on the start date; end date
-            closes the campaign.
+            {detailsLocked
+              ? " High-level details are locked after Define."
+              : ""}
+            {audienceLocked
+              ? " Recipient groups and communications are locked after Audience & communications."
+              : ""}
+            {endLocked
+              ? " End date is locked in Closeout & monitoring."
+              : detailsLocked
+                ? " End date stays editable through In flight."
+                : ""}
+            {" Closeout stays open for response monitoring."}
           </span>
         </div>
       ) : null}
 
-      <section className="panel animate-rise" style={{ padding: "1.25rem" }}>
-        <h2 className="h-display" style={{ margin: "0 0 1rem", fontSize: "1.3rem" }}>
-          Campaign details
-        </h2>
-        <form action={updateCampaign} className="stack" autoComplete="off">
-          <input type="hidden" name="id" value={campaign.id} />
-          {locked ? (
-            <>
-              <input type="hidden" name="name" value={campaign.name} />
+      <section
+        style={{ display: "grid", gridTemplateColumns: "1.2fr 0.8fr", gap: "1rem" }}
+      >
+        <div className="panel animate-rise" style={{ padding: "1.25rem" }}>
+          <div className="row space-between wrap" style={{ marginBottom: "1rem" }}>
+            <h2 className="h-display" style={{ margin: 0, fontSize: "1.3rem" }}>
+              Stage timeline
+            </h2>
+            <span className="badge">{formatCampaignStatus(campaign.status)}</span>
+          </div>
+          {stages.length === 0 ? (
+            <p className="muted">This campaign has no stages.</p>
+          ) : (
+            <div className="stage-rail">
+              {stages.map((stage) => (
+                <div key={stage.id} className={`stage-item ${stage.status}`}>
+                  <span className={`dot ${stage.status}`} />
+                  <div>
+                    <strong>{stage.name}</strong>
+                    <p className="muted" style={{ margin: "0.25rem 0 0", fontSize: "0.9rem" }}>
+                      {stage.checklist || "No checklist"}
+                    </p>
+                  </div>
+                  <div>
+                    {stage.status === "active" && stage.stage_key !== "closeout" ? (
+                      <form action={advanceCampaignStage} autoComplete="off">
+                        <input type="hidden" name="campaign_id" value={campaign.id} />
+                        <input type="hidden" name="stage_id" value={stage.id} />
+                        <button className="btn" type="submit">
+                          {stage.stage_key === "in_flight"
+                            ? "End scheduled activities"
+                            : "Complete"}
+                        </button>
+                      </form>
+                    ) : stage.stage_key === "closeout" && stage.status === "active" ? (
+                      <span className="badge badge-live">open</span>
+                    ) : (
+                      <span className="badge badge-muted">{stage.status}</span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="panel animate-rise stagger-1" style={{ padding: "1.25rem" }}>
+          <h2 className="h-display" style={{ margin: "0 0 1rem", fontSize: "1.2rem" }}>
+            Campaign details
+          </h2>
+          <form action={updateCampaign} className="stack" autoComplete="off">
+            <input type="hidden" name="id" value={campaign.id} />
+            {detailsLocked ? (
+              <>
+                <input type="hidden" name="name" value={campaign.name} />
+                <input
+                  type="hidden"
+                  name="start_date"
+                  value={dateInputValue(campaign.start_date)}
+                />
+                <input type="hidden" name="notes" value={campaign.notes} />
+              </>
+            ) : null}
+            {endLocked ? (
               <input
                 type="hidden"
-                name="start_date"
-                value={dateInputValue(campaign.start_date)}
-              />
-              <input type="hidden" name="notes" value={campaign.notes} />
-            </>
-          ) : null}
-          <div className="form-grid">
-            <div
-              className={`field${locked ? " field-locked" : ""}`}
-              style={{ gridColumn: "1 / -1" }}
-            >
-              <label htmlFor="name">
-                Name
-                {locked ? <span className="lock-tag">Locked</span> : null}
-              </label>
-              <input
-                id="name"
-                name={locked ? undefined : "name"}
-                required={!locked}
-                defaultValue={campaign.name}
-                readOnly={locked}
-                autoComplete="off"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="status">Status</label>
-              <select
-                id="status"
-                name="status"
-                defaultValue={campaign.status}
-                autoComplete="off"
-              >
-                {CAMPAIGN_STATUSES.map((status) => (
-                  <option key={status.id} value={status.id}>
-                    {status.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className={`field${locked ? " field-locked" : ""}`}>
-              <label htmlFor="start_date">
-                Start date
-                {locked ? <span className="lock-tag">Locked</span> : null}
-              </label>
-              <input
-                id="start_date"
-                name={locked ? undefined : "start_date"}
-                type="date"
-                defaultValue={dateInputValue(campaign.start_date)}
-                readOnly={locked}
-                autoComplete="off"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="end_date">End date</label>
-              <input
-                id="end_date"
                 name="end_date"
-                type="date"
-                defaultValue={dateInputValue(campaign.end_date)}
-                autoComplete="off"
+                value={dateInputValue(campaign.end_date)}
               />
+            ) : null}
+            <div className="form-grid">
+              <div
+                className={`field${detailsLocked ? " field-locked" : ""}`}
+                style={{ gridColumn: "1 / -1" }}
+              >
+                <label htmlFor="name">
+                  Name
+                  {detailsLocked ? <span className="lock-tag">Locked</span> : null}
+                </label>
+                <input
+                  id="name"
+                  name={detailsLocked ? undefined : "name"}
+                  required={!detailsLocked}
+                  defaultValue={campaign.name}
+                  readOnly={detailsLocked}
+                  autoComplete="off"
+                />
+              </div>
+              <div className={`field${detailsLocked ? " field-locked" : ""}`}>
+                <label htmlFor="start_date">
+                  Proposed start
+                  {detailsLocked ? <span className="lock-tag">Locked</span> : null}
+                </label>
+                <input
+                  id="start_date"
+                  name={detailsLocked ? undefined : "start_date"}
+                  type="date"
+                  defaultValue={dateInputValue(campaign.start_date)}
+                  readOnly={detailsLocked}
+                  autoComplete="off"
+                />
+              </div>
+              <div className={`field${endLocked ? " field-locked" : ""}`}>
+                <label htmlFor="end_date">
+                  Proposed end
+                  {endLocked ? <span className="lock-tag">Locked</span> : null}
+                </label>
+                <input
+                  id="end_date"
+                  name={endLocked ? undefined : "end_date"}
+                  type="date"
+                  defaultValue={dateInputValue(campaign.end_date)}
+                  readOnly={endLocked}
+                  autoComplete="off"
+                />
+              </div>
+              <div
+                className={`field${detailsLocked ? " field-locked" : ""}`}
+                style={{ gridColumn: "1 / -1" }}
+              >
+                <label htmlFor="notes">
+                  Notes
+                  {detailsLocked ? <span className="lock-tag">Locked</span> : null}
+                </label>
+                <textarea
+                  id="notes"
+                  name={detailsLocked ? undefined : "notes"}
+                  rows={3}
+                  defaultValue={campaign.notes}
+                  readOnly={detailsLocked}
+                  autoComplete="off"
+                />
+              </div>
             </div>
-            <div
-              className={`field${locked ? " field-locked" : ""}`}
-              style={{ gridColumn: "1 / -1" }}
-            >
-              <label htmlFor="notes">
-                Notes
-                {locked ? <span className="lock-tag">Locked</span> : null}
-              </label>
-              <textarea
-                id="notes"
-                name={locked ? undefined : "notes"}
-                rows={3}
-                defaultValue={campaign.notes}
-                readOnly={locked}
-                autoComplete="off"
-              />
-            </div>
-          </div>
-          <div>
-            <button className="btn" type="submit">
-              Save changes
-            </button>
-          </div>
-        </form>
+            {!detailsLocked || !endLocked ? (
+              <div>
+                <button className="btn" type="submit">
+                  Save changes
+                </button>
+              </div>
+            ) : null}
+          </form>
+        </div>
       </section>
 
       <section className="panel animate-rise stagger-1" style={{ padding: "1.25rem" }}>
@@ -196,12 +260,16 @@ async function CampaignDetail({
             <p className="muted" style={{ margin: "0.35rem 0 0" }}>
               Email now. Social, SMS, and print delivery can use the same model later.
               Sends are not executed from here yet — schedule and preconfigure only.
-              {locked
-                ? " You can still attach new communications after launch lock."
-                : ""}
+              {communicationsLocked
+                ? " Locked after leaving Audience & communications."
+                : activeKey === "audience"
+                  ? " Edit while Audience & communications is active."
+                  : " Advance to Audience & communications to edit."}
             </p>
           </div>
-          <span className="badge">Send later</span>
+          <span className="badge">
+            {communicationsLocked ? "Locked" : "Send later"}
+          </span>
         </div>
 
         <div
@@ -227,14 +295,17 @@ async function CampaignDetail({
         {communications.length === 0 ? (
           <p className="muted">No planned communications yet.</p>
         ) : (
-          <table className="table" style={{ marginBottom: "1.25rem" }}>
+          <table
+            className="table"
+            style={{ marginBottom: communicationsLocked ? 0 : "1.25rem" }}
+          >
             <thead>
               <tr>
                 <th>Name</th>
                 <th>Channel</th>
                 <th>Planned send</th>
                 <th>Asset</th>
-                <th />
+                {communicationsLocked ? null : <th />}
               </tr>
             </thead>
             <tbody>
@@ -254,25 +325,31 @@ async function CampaignDetail({
                     <span className="badge">{formatCampaignChannel(item.channel)}</span>
                   </td>
                   <td>
-                    <form
-                      action={updateCampaignCommunication}
-                      className="row wrap"
-                      style={{ gap: "0.4rem", alignItems: "center" }}
-                      autoComplete="off"
-                    >
-                      <input type="hidden" name="id" value={item.id} />
-                      <input type="hidden" name="campaign_id" value={campaign.id} />
-                      <input
-                        name="scheduled_on"
-                        type="date"
-                        defaultValue={dateInputValue(item.scheduled_on)}
+                    {communicationsLocked ? (
+                      <span className="muted">
+                        {formatDate(item.scheduled_on) || "Unscheduled"}
+                      </span>
+                    ) : (
+                      <form
+                        action={updateCampaignCommunication}
+                        className="row wrap"
+                        style={{ gap: "0.4rem", alignItems: "center" }}
                         autoComplete="off"
-                        style={{ maxWidth: 150 }}
-                      />
-                      <button className="btn btn-ghost" type="submit">
-                        Save
-                      </button>
-                    </form>
+                      >
+                        <input type="hidden" name="id" value={item.id} />
+                        <input type="hidden" name="campaign_id" value={campaign.id} />
+                        <input
+                          name="scheduled_on"
+                          type="date"
+                          defaultValue={dateInputValue(item.scheduled_on)}
+                          autoComplete="off"
+                          style={{ maxWidth: 150 }}
+                        />
+                        <button className="btn btn-ghost" type="submit">
+                          Save
+                        </button>
+                      </form>
+                    )}
                   </td>
                   <td className="muted" style={{ fontSize: "0.88rem" }}>
                     {item.asset_id ? (
@@ -283,76 +360,85 @@ async function CampaignDetail({
                       "Asset removed"
                     )}
                   </td>
-                  <td>
-                    <form action={removeCampaignCommunication} autoComplete="off">
-                      <input type="hidden" name="id" value={item.id} />
-                      <input type="hidden" name="campaign_id" value={campaign.id} />
-                      <ConfirmSubmitButton
-                        label="Remove"
-                        confirmMessage={`Remove “${item.name || "this communication"}” from the campaign?`}
-                        className="btn btn-ghost"
-                      />
-                    </form>
-                  </td>
+                  {communicationsLocked ? null : (
+                    <td>
+                      <form action={removeCampaignCommunication} autoComplete="off">
+                        <input type="hidden" name="id" value={item.id} />
+                        <input type="hidden" name="campaign_id" value={campaign.id} />
+                        <ConfirmSubmitButton
+                          label="Remove"
+                          confirmMessage={`Remove “${item.name || "this communication"}” from the campaign?`}
+                          className="btn btn-ghost"
+                        />
+                      </form>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
         )}
 
-        <form
-          action={addCampaignCommunication}
-          className="stack"
-          style={{
-            padding: "1rem",
-            borderRadius: 14,
-            border: "1px solid var(--line)",
-            background: "rgba(255,255,255,0.55)",
-          }}
-          autoComplete="off"
-        >
-          <input type="hidden" name="campaign_id" value={campaign.id} />
-          <input type="hidden" name="channel" value="email" />
-          <h3 style={{ margin: 0, fontSize: "1rem" }}>Add email communication</h3>
-          <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
-            Choose an email asset. Subject and body are copied onto this campaign as a
-            planned send (library changes later do not rewrite this row).
-          </p>
-          {emailAssets.length === 0 ? (
-            <p className="muted" style={{ margin: 0 }}>
-              No email assets yet.{" "}
-              <Link href="/assets/new">Create one in the asset library</Link>.
+        {communicationsLocked ? null : (
+          <form
+            action={addCampaignCommunication}
+            className="stack"
+            style={{
+              padding: "1rem",
+              borderRadius: 14,
+              border: "1px solid var(--line)",
+              background: "rgba(255,255,255,0.55)",
+            }}
+            autoComplete="off"
+          >
+            <input type="hidden" name="campaign_id" value={campaign.id} />
+            <input type="hidden" name="channel" value="email" />
+            <h3 style={{ margin: 0, fontSize: "1rem" }}>Add email communication</h3>
+            <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
+              Choose an email asset. Subject and body are copied onto this campaign as a
+              planned send (library changes later do not rewrite this row).
             </p>
-          ) : (
-            <div className="form-grid">
-              <div className="field" style={{ gridColumn: "1 / -1" }}>
-                <label htmlFor="asset_id">Email asset</label>
-                <select id="asset_id" name="asset_id" required autoComplete="off">
-                  <option value="">Select an asset…</option>
-                  {emailAssets.map((asset) => (
-                    <option key={asset.id} value={asset.id}>
-                      {asset.name}
-                      {asset.subject ? ` — ${asset.subject}` : ""}
-                    </option>
-                  ))}
-                </select>
+            {emailAssets.length === 0 ? (
+              <p className="muted" style={{ margin: 0 }}>
+                No email assets yet.{" "}
+                <Link href="/assets/new">Create one in the asset library</Link>.
+              </p>
+            ) : (
+              <div className="form-grid">
+                <div className="field" style={{ gridColumn: "1 / -1" }}>
+                  <label htmlFor="asset_id">Email asset</label>
+                  <select id="asset_id" name="asset_id" required autoComplete="off">
+                    <option value="">Select an asset…</option>
+                    {emailAssets.map((asset) => (
+                      <option key={asset.id} value={asset.id}>
+                        {asset.name}
+                        {asset.subject ? ` — ${asset.subject}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="scheduled_on">Planned send date (optional)</label>
+                  <input
+                    id="scheduled_on"
+                    name="scheduled_on"
+                    type="date"
+                    autoComplete="off"
+                  />
+                </div>
               </div>
-              <div className="field">
-                <label htmlFor="scheduled_on">Planned send date (optional)</label>
-                <input id="scheduled_on" name="scheduled_on" type="date" autoComplete="off" />
-              </div>
+            )}
+            <div>
+              <button
+                className="btn"
+                type="submit"
+                disabled={emailAssets.length === 0 || activeKey !== "audience"}
+              >
+                Attach communication
+              </button>
             </div>
-          )}
-          <div>
-            <button
-              className="btn"
-              type="submit"
-              disabled={emailAssets.length === 0}
-            >
-              Attach communication
-            </button>
-          </div>
-        </form>
+          </form>
+        )}
       </section>
 
       <section className="panel animate-rise stagger-2" style={{ padding: "1.25rem" }}>
@@ -362,12 +448,12 @@ async function CampaignDetail({
               Recipient groups
             </h2>
             <p className="muted" style={{ margin: "0.35rem 0 0" }}>
-              {locked
-                ? "Locked for launch — groups cannot be added, edited, or removed."
+              {audienceLocked
+                ? "Locked after leaving Audience & communications."
                 : "Placeholder only — not sourced from CRM, lists, or segments. Real audience sourcing comes later."}
             </p>
           </div>
-          {locked ? (
+          {audienceLocked ? (
             <span className="badge badge-warn">Locked</span>
           ) : (
             <span className="badge badge-warn">Placeholder</span>
@@ -376,16 +462,18 @@ async function CampaignDetail({
 
         {recipientGroups.length === 0 ? (
           <p className="muted">
-            {locked ? "No recipient groups were locked in." : "No recipient groups yet."}
+            {audienceLocked
+              ? "No recipient groups were locked in."
+              : "No recipient groups yet."}
           </p>
         ) : (
-          <table className="table" style={{ marginBottom: locked ? 0 : "1.25rem" }}>
+          <table className="table" style={{ marginBottom: audienceLocked ? 0 : "1.25rem" }}>
             <thead>
               <tr>
                 <th>Name</th>
                 <th>Description</th>
                 <th>Source</th>
-                {locked ? null : <th />}
+                {audienceLocked ? null : <th />}
               </tr>
             </thead>
             <tbody>
@@ -396,7 +484,7 @@ async function CampaignDetail({
                   <td>
                     <span className="badge badge-warn">placeholder</span>
                   </td>
-                  {locked ? null : (
+                  {audienceLocked ? null : (
                     <td>
                       <form action={removeCampaignRecipientGroup} autoComplete="off">
                         <input type="hidden" name="id" value={group.id} />
@@ -415,7 +503,7 @@ async function CampaignDetail({
           </table>
         )}
 
-        {locked ? null : (
+        {audienceLocked ? null : (
           <form
             action={addCampaignRecipientGroup}
             className="stack"
@@ -441,6 +529,7 @@ async function CampaignDetail({
                   required
                   placeholder="e.g. Past landscaping clients"
                   autoComplete="off"
+                  disabled={activeKey !== "audience"}
                 />
               </div>
               <div className="field" style={{ gridColumn: "1 / -1" }}>
@@ -451,11 +540,16 @@ async function CampaignDetail({
                   rows={2}
                   placeholder="Who this group will represent once sourcing exists"
                   autoComplete="off"
+                  disabled={activeKey !== "audience"}
                 />
               </div>
             </div>
             <div>
-              <button className="btn btn-secondary" type="submit">
+              <button
+                className="btn btn-secondary"
+                type="submit"
+                disabled={activeKey !== "audience"}
+              >
                 Add placeholder group
               </button>
             </div>
@@ -463,13 +557,26 @@ async function CampaignDetail({
         )}
       </section>
 
+      {activeKey === "in_flight" || activeKey === "closeout" ? (
+        <section className="panel animate-rise stagger-2" style={{ padding: "1.25rem" }}>
+          <h2 className="h-display" style={{ margin: "0 0 0.5rem", fontSize: "1.2rem" }}>
+            {activeKey === "closeout" ? "Closeout & monitoring" : "In flight"}
+          </h2>
+          <p className="muted" style={{ marginTop: 0 }}>
+            {activeKey === "in_flight"
+              ? `Scheduled activities window${campaign.end_date ? ` until ${formatDate(campaign.end_date)}` : ""}. Completing this stage (or reaching the end date) moves into Closeout & monitoring. Email blast send is deferred.`
+              : "Scheduled activities have ended. This stage stays open for response monitoring — it is not a terminal archive. Response logging lands in a later slice."}
+          </p>
+        </section>
+      ) : null}
+
       <section className="panel animate-rise stagger-3" style={{ padding: "1.25rem" }}>
         <h2 className="h-display" style={{ margin: "0 0 0.5rem", fontSize: "1.2rem" }}>
           Delete
         </h2>
         <p className="muted" style={{ marginTop: 0 }}>
-          Permanently removes this campaign, its planned communications, and placeholder
-          recipient groups.
+          Permanently removes this campaign, its stages, planned communications, and
+          placeholder recipient groups.
         </p>
         <form action={deleteCampaign} autoComplete="off">
           <input type="hidden" name="id" value={campaign.id} />

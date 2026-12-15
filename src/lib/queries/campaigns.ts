@@ -1,10 +1,14 @@
-import { applyCampaignDateTransitions } from "../campaign-lifecycle";
+import {
+  applyCampaignDateTransitions,
+  ensureCampaignStages,
+} from "../campaign-lifecycle";
 import { envSql, sharedTables } from "../repo";
 import { ensureSeedData } from "../seed";
 import type {
   Campaign,
   CampaignCommunication,
   CampaignRecipientGroup,
+  CampaignStage,
 } from "../types";
 
 export async function listCampaigns() {
@@ -20,7 +24,19 @@ export async function listCampaigns() {
             (
               select count(*)::int from ${t.campaign_recipient_groups} rg
               where rg.campaign_id = c.id
-            ) as recipient_group_count
+            ) as recipient_group_count,
+            (
+              select cs.name from ${t.campaign_stages} cs
+              where cs.campaign_id = c.id and cs.status = 'active'
+              order by cs.sort_order asc
+              limit 1
+            ) as active_stage,
+            (
+              select cs.stage_key from ${t.campaign_stages} cs
+              where cs.campaign_id = c.id and cs.status = 'active'
+              order by cs.sort_order asc
+              limit 1
+            ) as active_stage_key
      from ${t.campaigns} c
      order by c.updated_at desc, c.name asc`,
     params: [environment],
@@ -40,12 +56,57 @@ export async function getCampaign(id: string) {
             (
               select count(*)::int from ${t.campaign_recipient_groups} rg
               where rg.campaign_id = c.id
-            ) as recipient_group_count
+            ) as recipient_group_count,
+            (
+              select cs.name from ${t.campaign_stages} cs
+              where cs.campaign_id = c.id and cs.status = 'active'
+              order by cs.sort_order asc
+              limit 1
+            ) as active_stage,
+            (
+              select cs.stage_key from ${t.campaign_stages} cs
+              where cs.campaign_id = c.id and cs.status = 'active'
+              order by cs.sort_order asc
+              limit 1
+            ) as active_stage_key
      from ${t.campaigns} c
      where c.id = $1`,
     params: [id, environment],
   }));
-  return rows[0] ?? null;
+  const campaign = rows[0] ?? null;
+  if (campaign) {
+    await ensureCampaignStages(
+      campaign.environment,
+      campaign.id,
+      campaign.status,
+    );
+  }
+  return campaign;
+}
+
+export async function listCampaignStages(campaignId: string) {
+  await ensureSeedData();
+  await applyCampaignDateTransitions();
+  const campaign = await envSql<{ id: string; status: string; environment: string }>(
+    (t, environment) => ({
+      text: `select id, status, $2::text as environment from ${t.campaigns} where id = $1`,
+      params: [campaignId, environment],
+    }),
+  );
+  if (campaign[0]) {
+    await ensureCampaignStages(
+      campaign[0].environment as "live" | "sandbox",
+      campaign[0].id,
+      campaign[0].status,
+    );
+  }
+  return envSql<CampaignStage>((t) => ({
+    text: `select *
+     from ${t.campaign_stages}
+     where campaign_id = $1
+     order by sort_order asc`,
+    params: [campaignId],
+  }));
 }
 
 export async function listCampaignCommunications(campaignId: string) {

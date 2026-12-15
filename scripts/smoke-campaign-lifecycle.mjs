@@ -1,5 +1,5 @@
 /**
- * Smoke-test Ready-to-launch locks + date transitions against local PGlite.
+ * Smoke-test campaign stages + end-date closeout against local PGlite.
  * Run: node scripts/smoke-campaign-lifecycle.mjs
  */
 import path from "node:path";
@@ -20,36 +20,107 @@ function ymdOffset(days) {
   return dt.toISOString().slice(0, 10);
 }
 
-async function applyTransitions() {
-  for (const schema of ["live", "sandbox"]) {
+function id() {
+  return crypto.randomUUID();
+}
+
+const STAGE_DEFS = [
+  {
+    key: "define",
+    name: "Define",
+    sort_order: 1,
+    checklist: "Name, proposed start date, proposed end date",
+  },
+  {
+    key: "audience",
+    name: "Audience & communications",
+    sort_order: 2,
+    checklist: "Select recipient groups; define communications from assets",
+  },
+  {
+    key: "in_flight",
+    name: "In flight",
+    sort_order: 3,
+    checklist: "Scheduled activities window until the campaign end date",
+  },
+  {
+    key: "closeout",
+    name: "Closeout & monitoring",
+    sort_order: 4,
+    checklist: "Scheduled activities ended — monitor responses (stays open)",
+  },
+];
+
+async function seedStages(campaignId, activeKey) {
+  for (const def of STAGE_DEFS) {
+    let status = "pending";
+    if (def.key === activeKey) status = "active";
+    else if (
+      STAGE_DEFS.findIndex((d) => d.key === def.key) <
+      STAGE_DEFS.findIndex((d) => d.key === activeKey)
+    ) {
+      status = "done";
+    }
     await db.query(
-      `update ${schema}.campaigns
-       set status = 'completed', updated_at = now()
-       where status in ('ready_to_launch', 'active', 'paused')
-         and end_date is not null
-         and end_date <= $1::date`,
-      [today],
-    );
-    await db.query(
-      `update ${schema}.campaigns
-       set status = 'active', updated_at = now()
-       where status = 'ready_to_launch'
-         and start_date is not null
-         and start_date <= $1::date`,
-      [today],
+      `insert into live.campaign_stages
+        (id, campaign_id, stage_key, name, sort_order, status, checklist, completed_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        id(),
+        campaignId,
+        def.key,
+        def.name,
+        def.sort_order,
+        status,
+        def.checklist,
+        status === "done" ? new Date().toISOString() : null,
+      ],
     );
   }
 }
 
+async function applyCloseout() {
+  for (const schema of ["live", "sandbox"]) {
+    const rows = await db.query(
+      `select c.id as campaign_id, s.id as stage_id
+       from ${schema}.campaigns c
+       join ${schema}.campaign_stages s
+         on s.campaign_id = c.id and s.stage_key = 'in_flight'
+       where s.status = 'active'
+         and c.end_date is not null
+         and c.end_date <= $1::date`,
+      [today],
+    );
+    for (const row of rows.rows) {
+      await db.query(
+        `update ${schema}.campaign_stages
+         set status = 'done', completed_at = now()
+         where id = $1`,
+        [row.stage_id],
+      );
+      await db.query(
+        `update ${schema}.campaign_stages
+         set status = 'active'
+         where campaign_id = $1 and stage_key = 'closeout' and status = 'pending'`,
+        [row.campaign_id],
+      );
+      await db.query(
+        `update ${schema}.campaigns
+         set status = 'monitoring', updated_at = now()
+         where id = $1`,
+        [row.campaign_id],
+      );
+    }
+  }
+}
+
 const ids = {
-  draftPast: crypto.randomUUID(),
-  readyPast: crypto.randomUUID(),
-  readyFuture: crypto.randomUUID(),
-  activeEnded: crypto.randomUUID(),
+  planning: id(),
+  inFlightFuture: id(),
+  inFlightEnded: id(),
 };
 
 try {
-  // Ensure ready_to_launch is allowed
   const check = await db.query(
     `select c.conname, pg_get_constraintdef(c.oid) as def
      from pg_constraint c
@@ -65,45 +136,96 @@ try {
     );
   }
   const def = String(check.rows[0]?.def ?? "");
-  if (!def.includes("ready_to_launch")) {
-    throw new Error(`Status check missing ready_to_launch: ${def}`);
+  if (!def.includes("planning") || !def.includes("monitoring")) {
+    throw new Error(`Status check missing planning/monitoring: ${def}`);
+  }
+  if (def.includes("ready_to_launch")) {
+    throw new Error(`Status check still has ready_to_launch: ${def}`);
   }
 
-  for (const [id, status, start, end] of [
-    [ids.draftPast, "draft", ymdOffset(-2), ymdOffset(5)],
-    [ids.readyPast, "ready_to_launch", ymdOffset(-1), ymdOffset(5)],
-    [ids.readyFuture, "ready_to_launch", ymdOffset(3), ymdOffset(10)],
-    [ids.activeEnded, "active", ymdOffset(-10), ymdOffset(-1)],
-  ]) {
-    await db.query(
-      `insert into live.campaigns (id, name, status, start_date, end_date, notes)
-       values ($1, $2, $3, $4, $5, '')
-       on conflict (id) do update set status = excluded.status,
-         start_date = excluded.start_date, end_date = excluded.end_date`,
-      [id, `smoke-${status}`, status, start, end],
-    );
+  const stagesTable = await db.query(
+    `select 1 as ok from information_schema.tables
+     where table_schema = 'live' and table_name = 'campaign_stages'`,
+  );
+  if (stagesTable.rows.length === 0) {
+    throw new Error("live.campaign_stages missing");
   }
 
-  await applyTransitions();
+  await db.query(
+    `insert into live.campaigns (id, name, status, start_date, end_date, notes)
+     values ($1, 'smoke-planning', 'planning', $2, $3, '')
+     on conflict (id) do update set status = excluded.status,
+       start_date = excluded.start_date, end_date = excluded.end_date`,
+    [ids.planning, ymdOffset(-2), ymdOffset(5)],
+  );
+  await seedStages(ids.planning, "define");
 
-  const rows = await db.query(
+  await db.query(
+    `insert into live.campaigns (id, name, status, start_date, end_date, notes)
+     values ($1, 'smoke-inflight-future', 'active', $2, $3, '')
+     on conflict (id) do update set status = excluded.status,
+       start_date = excluded.start_date, end_date = excluded.end_date`,
+    [ids.inFlightFuture, ymdOffset(-1), ymdOffset(5)],
+  );
+  await seedStages(ids.inFlightFuture, "in_flight");
+
+  await db.query(
+    `insert into live.campaigns (id, name, status, start_date, end_date, notes)
+     values ($1, 'smoke-inflight-ended', 'active', $2, $3, '')
+     on conflict (id) do update set status = excluded.status,
+       start_date = excluded.start_date, end_date = excluded.end_date`,
+    [ids.inFlightEnded, ymdOffset(-10), ymdOffset(-1)],
+  );
+  await seedStages(ids.inFlightEnded, "in_flight");
+
+  await applyCloseout();
+
+  const campaigns = await db.query(
     `select id, status from live.campaigns where id = any($1::text[])`,
     [Object.values(ids)],
   );
-  const byId = Object.fromEntries(rows.rows.map((r) => [r.id, r.status]));
+  const byId = Object.fromEntries(
+    campaigns.rows.map((r) => [r.id, r.status]),
+  );
 
-  const expect = {
-    [ids.draftPast]: "draft",
-    [ids.readyPast]: "active",
-    [ids.readyFuture]: "ready_to_launch",
-    [ids.activeEnded]: "completed",
-  };
+  const stages = await db.query(
+    `select campaign_id, stage_key, status
+     from live.campaign_stages
+     where campaign_id = any($1::text[]) and status = 'active'`,
+    [Object.values(ids)],
+  );
+  const activeByCampaign = Object.fromEntries(
+    stages.rows.map((r) => [r.campaign_id, r.stage_key]),
+  );
 
   const failures = [];
-  for (const [id, wanted] of Object.entries(expect)) {
-    if (byId[id] !== wanted) {
-      failures.push(`${id}: got ${byId[id]}, want ${wanted}`);
-    }
+  if (byId[ids.planning] !== "planning") {
+    failures.push(`planning status: got ${byId[ids.planning]}`);
+  }
+  if (activeByCampaign[ids.planning] !== "define") {
+    failures.push(`planning stage: got ${activeByCampaign[ids.planning]}`);
+  }
+  if (byId[ids.inFlightFuture] !== "active") {
+    failures.push(`future status: got ${byId[ids.inFlightFuture]}`);
+  }
+  if (activeByCampaign[ids.inFlightFuture] !== "in_flight") {
+    failures.push(`future stage: got ${activeByCampaign[ids.inFlightFuture]}`);
+  }
+  if (byId[ids.inFlightEnded] !== "monitoring") {
+    failures.push(`ended status: got ${byId[ids.inFlightEnded]}`);
+  }
+  if (activeByCampaign[ids.inFlightEnded] !== "closeout") {
+    failures.push(`ended stage: got ${activeByCampaign[ids.inFlightEnded]}`);
+  }
+
+  // Closeout must not auto-complete
+  const closeoutDone = await db.query(
+    `select status from live.campaign_stages
+     where campaign_id = $1 and stage_key = 'closeout'`,
+    [ids.inFlightEnded],
+  );
+  if (closeoutDone.rows[0]?.status !== "active") {
+    failures.push(`closeout should stay active, got ${closeoutDone.rows[0]?.status}`);
   }
 
   await db.query(`delete from live.campaigns where id = any($1::text[])`, [
@@ -114,7 +236,7 @@ try {
     console.error("FAIL", failures);
     process.exit(1);
   }
-  console.log("OK campaign lifecycle smoke (today=", today, ")");
+  console.log("OK campaign stages smoke (today=", today, ")");
 } finally {
   await db.close();
 }

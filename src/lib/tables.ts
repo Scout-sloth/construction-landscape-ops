@@ -12,6 +12,7 @@ export type EnvTables = {
   follow_ups: string;
   contact_interactions: string;
   campaigns: string;
+  campaign_stages: string;
   campaign_communications: string;
   campaign_recipient_groups: string;
 };
@@ -36,6 +37,7 @@ export function tablesFor(environment: AppEnvironment): EnvTables {
     follow_ups: `${environment}.follow_ups`,
     contact_interactions: `${environment}.contact_interactions`,
     campaigns: `${environment}.campaigns`,
+    campaign_stages: `${environment}.campaign_stages`,
     campaign_communications: `${environment}.campaign_communications`,
     campaign_recipient_groups: `${environment}.campaign_recipient_groups`,
   };

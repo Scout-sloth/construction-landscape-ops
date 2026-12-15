@@ -5,19 +5,22 @@ import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
 import {
   applyCampaignDateTransitions,
-  isCampaignLaunchLocked,
+  ensureCampaignStages,
+  isCampaignAudienceLocked,
+  isCampaignCommunicationsLocked,
+  isCampaignDetailsLocked,
+  isCampaignEndDateLocked,
+  statusForActiveStage,
 } from "@/lib/campaign-lifecycle";
 import { newId } from "@/lib/db";
 import { envSql, sharedTables, sql } from "@/lib/repo";
-import type { Asset, Campaign, CampaignStatus } from "@/lib/types";
-
-const STATUS_SET = new Set<CampaignStatus>([
-  "draft",
-  "ready_to_launch",
-  "active",
-  "paused",
-  "completed",
-]);
+import type {
+  Asset,
+  Campaign,
+  CampaignStage,
+  CampaignStageKey,
+} from "@/lib/types";
+import { CAMPAIGN_STAGE_DEFS } from "@/lib/types";
 
 function str(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
@@ -30,12 +33,6 @@ function optionalDate(formData: FormData, key: string): string | null {
     throw new Error(`Invalid date for ${key}`);
   }
   return value;
-}
-
-function parseStatus(raw: string): CampaignStatus {
-  return STATUS_SET.has(raw as CampaignStatus)
-    ? (raw as CampaignStatus)
-    : "draft";
 }
 
 function revalidateCampaign(id?: string) {
@@ -52,16 +49,34 @@ async function getCampaignRow(id: string): Promise<Campaign | null> {
   return rows[0] ?? null;
 }
 
-async function assertRecipientGroupsUnlocked(campaignId: string) {
-  await applyCampaignDateTransitions();
-  const campaign = await getCampaignRow(campaignId);
-  if (!campaign) throw new Error("Campaign not found in this environment");
-  if (isCampaignLaunchLocked(campaign.status)) {
-    throw new Error(
-      "Recipient groups are locked once the campaign is Ready to launch",
-    );
+async function listStagesForCampaign(
+  campaignId: string,
+): Promise<CampaignStage[]> {
+  return envSql<CampaignStage>((t) => ({
+    text: `select * from ${t.campaign_stages}
+           where campaign_id = $1
+           order by sort_order asc`,
+    params: [campaignId],
+  }));
+}
+
+async function seedStagesOnCreate(campaignId: string) {
+  for (const [index, def] of CAMPAIGN_STAGE_DEFS.entries()) {
+    await envSql((t) => ({
+      text: `insert into ${t.campaign_stages}
+        (id, campaign_id, stage_key, name, sort_order, status, checklist)
+       values ($1, $2, $3, $4, $5, $6, $7)`,
+      params: [
+        newId(),
+        campaignId,
+        def.key,
+        def.name,
+        def.sort_order,
+        index === 0 ? "active" : "pending",
+        def.checklist,
+      ],
+    }));
   }
-  return campaign;
 }
 
 export async function createCampaign(formData: FormData) {
@@ -77,18 +92,11 @@ export async function createCampaign(formData: FormData) {
   await envSql((t) => ({
     text: `insert into ${t.campaigns}
       (id, name, status, start_date, end_date, notes, created_by)
-     values ($1, $2, $3, $4, $5, $6, $7)`,
-    params: [
-      id,
-      name,
-      parseStatus(str(formData, "status")),
-      startDate,
-      endDate,
-      str(formData, "notes"),
-      viewer.sub,
-    ],
+     values ($1, $2, 'planning', $3, $4, $5, $6)`,
+    params: [id, name, startDate, endDate, str(formData, "notes"), viewer.sub],
   }));
 
+  await seedStagesOnCreate(id);
   await applyCampaignDateTransitions();
   revalidateCampaign(id);
   redirect(`/campaigns/${id}`);
@@ -103,19 +111,29 @@ export async function updateCampaign(formData: FormData) {
   const existing = await getCampaignRow(id);
   if (!existing) throw new Error("Campaign not found in this environment");
 
-  const locked = isCampaignLaunchLocked(existing.status);
-  const nextStatus = parseStatus(str(formData, "status"));
-  const endDate = optionalDate(formData, "end_date");
+  await ensureCampaignStages(
+    existing.environment,
+    existing.id,
+    existing.status,
+  );
+  const stages = await listStagesForCampaign(id);
+  const detailsLocked = isCampaignDetailsLocked(stages);
+  const endLocked = isCampaignEndDateLocked(stages);
 
-  const name = locked
+  const name = detailsLocked
     ? existing.name
     : str(formData, "name") || "Untitled campaign";
-  const notes = locked ? existing.notes : str(formData, "notes");
-  const startDate = locked
+  const notes = detailsLocked ? existing.notes : str(formData, "notes");
+  const startDate = detailsLocked
     ? existing.start_date
       ? String(existing.start_date).slice(0, 10)
       : null
     : optionalDate(formData, "start_date");
+  const endDate = endLocked
+    ? existing.end_date
+      ? String(existing.end_date).slice(0, 10)
+      : null
+    : optionalDate(formData, "end_date");
 
   if (startDate && endDate && endDate < startDate) {
     throw new Error("End date must be on or after start date");
@@ -124,18 +142,91 @@ export async function updateCampaign(formData: FormData) {
   await envSql((t) => ({
     text: `update ${t.campaigns} set
       name = $2,
-      status = $3,
-      start_date = $4,
-      end_date = $5,
-      notes = $6,
+      start_date = $3,
+      end_date = $4,
+      notes = $5,
       updated_at = now()
      where id = $1`,
-    params: [id, name, nextStatus, startDate, endDate, notes],
+    params: [id, name, startDate, endDate, notes],
   }));
 
-  // Re-apply in case status moved to ready_to_launch with a start date today/past.
   await applyCampaignDateTransitions();
   revalidateCampaign(id);
+}
+
+/**
+ * Advance the active campaign stage (project-style Complete).
+ * Closeout never advances — monitoring stays open.
+ * Entering In flight sets status=active; entering Closeout sets monitoring.
+ */
+export async function advanceCampaignStage(formData: FormData) {
+  await requireViewer();
+  const campaignId = str(formData, "campaign_id");
+  const stageId = str(formData, "stage_id");
+  if (!campaignId || !stageId) throw new Error("Campaign stage is required");
+
+  await applyCampaignDateTransitions();
+  const campaign = await getCampaignRow(campaignId);
+  if (!campaign) throw new Error("Campaign not found in this environment");
+
+  await ensureCampaignStages(campaign.environment, campaign.id, campaign.status);
+
+  const stages = await listStagesForCampaign(campaignId);
+  const current = stages.find((s) => s.id === stageId);
+  if (!current) throw new Error("Stage not found");
+  if (current.status !== "active") {
+    throw new Error("Only the active stage can be completed");
+  }
+  if (current.stage_key === "closeout") {
+    throw new Error("Closeout & monitoring stays open");
+  }
+
+  if (current.stage_key === "define") {
+    if (!campaign.name?.trim()) {
+      throw new Error("Add a campaign name before leaving Define");
+    }
+  }
+
+  if (current.stage_key === "in_flight" && !campaign.end_date) {
+    throw new Error("Set an end date before leaving In flight");
+  }
+
+  await envSql((t) => ({
+    text: `update ${t.campaign_stages}
+           set status = 'done', completed_at = now()
+           where id = $1 and campaign_id = $2`,
+    params: [stageId, campaignId],
+  }));
+
+  const next = await envSql<{ id: string; stage_key: CampaignStageKey }>((t) => ({
+    text: `select id, stage_key from ${t.campaign_stages}
+           where campaign_id = $1 and status = 'pending'
+           order by sort_order asc
+           limit 1`,
+    params: [campaignId],
+  }));
+
+  if (next[0]) {
+    await envSql((t) => ({
+      text: `update ${t.campaign_stages} set status = 'active' where id = $1`,
+      params: [next[0].id],
+    }));
+    const nextStatus = statusForActiveStage(next[0].stage_key);
+    await envSql((t) => ({
+      text: `update ${t.campaigns}
+             set status = $2, updated_at = now()
+             where id = $1`,
+      params: [campaignId, nextStatus],
+    }));
+  } else {
+    await envSql((t) => ({
+      text: `update ${t.campaigns} set updated_at = now() where id = $1`,
+      params: [campaignId],
+    }));
+  }
+
+  await applyCampaignDateTransitions();
+  revalidateCampaign(campaignId);
 }
 
 export async function deleteCampaign(formData: FormData) {
@@ -156,7 +247,7 @@ export async function deleteCampaign(formData: FormData) {
  * Attach a planned communication from an asset. Copies subject/body so the
  * campaign keeps a snapshot even if the library asset changes later.
  * MVP channel is email; other channels are reserved for later senders.
- * Allowed after Ready to launch / lock.
+ * Editable only while Audience & communications is active.
  */
 export async function addCampaignCommunication(formData: FormData) {
   await requireViewer();
@@ -171,11 +262,15 @@ export async function addCampaignCommunication(formData: FormData) {
   }
 
   await applyCampaignDateTransitions();
-  const campaigns = await envSql<{ id: string }>((t) => ({
-    text: `select id from ${t.campaigns} where id = $1`,
-    params: [campaignId],
-  }));
-  if (!campaigns[0]) throw new Error("Campaign not found in this environment");
+  const campaign = await getCampaignRow(campaignId);
+  if (!campaign) throw new Error("Campaign not found in this environment");
+  await ensureCampaignStages(campaign.environment, campaign.id, campaign.status);
+  const stages = await listStagesForCampaign(campaignId);
+  if (isCampaignCommunicationsLocked(stages)) {
+    throw new Error(
+      "Communications are locked after leaving Audience & communications",
+    );
+  }
 
   const shared = sharedTables();
   const assets = await sql<Asset>(
@@ -224,6 +319,17 @@ export async function updateCampaignCommunication(formData: FormData) {
   const campaignId = str(formData, "campaign_id");
   if (!id || !campaignId) throw new Error("Communication id is required");
 
+  await applyCampaignDateTransitions();
+  const campaign = await getCampaignRow(campaignId);
+  if (!campaign) throw new Error("Campaign not found in this environment");
+  await ensureCampaignStages(campaign.environment, campaign.id, campaign.status);
+  const stages = await listStagesForCampaign(campaignId);
+  if (isCampaignCommunicationsLocked(stages)) {
+    throw new Error(
+      "Communications are locked after leaving Audience & communications",
+    );
+  }
+
   const scheduledOn = optionalDate(formData, "scheduled_on");
 
   await envSql((t) => ({
@@ -248,6 +354,17 @@ export async function removeCampaignCommunication(formData: FormData) {
   const campaignId = str(formData, "campaign_id");
   if (!id || !campaignId) throw new Error("Communication id is required");
 
+  await applyCampaignDateTransitions();
+  const campaign = await getCampaignRow(campaignId);
+  if (!campaign) throw new Error("Campaign not found in this environment");
+  await ensureCampaignStages(campaign.environment, campaign.id, campaign.status);
+  const stages = await listStagesForCampaign(campaignId);
+  if (isCampaignCommunicationsLocked(stages)) {
+    throw new Error(
+      "Communications are locked after leaving Audience & communications",
+    );
+  }
+
   await envSql((t) => ({
     text: `delete from ${t.campaign_communications}
            where id = $1 and campaign_id = $2`,
@@ -268,7 +385,16 @@ export async function addCampaignRecipientGroup(formData: FormData) {
   const campaignId = str(formData, "campaign_id");
   if (!campaignId) throw new Error("Campaign is required");
 
-  await assertRecipientGroupsUnlocked(campaignId);
+  await applyCampaignDateTransitions();
+  const campaign = await getCampaignRow(campaignId);
+  if (!campaign) throw new Error("Campaign not found in this environment");
+  await ensureCampaignStages(campaign.environment, campaign.id, campaign.status);
+  const stages = await listStagesForCampaign(campaignId);
+  if (isCampaignAudienceLocked(stages)) {
+    throw new Error(
+      "Recipient groups are locked after leaving Audience & communications",
+    );
+  }
 
   const name = str(formData, "name") || "Untitled group";
   const description = str(formData, "description");
@@ -301,7 +427,16 @@ export async function removeCampaignRecipientGroup(formData: FormData) {
   const campaignId = str(formData, "campaign_id");
   if (!id || !campaignId) throw new Error("Recipient group id is required");
 
-  await assertRecipientGroupsUnlocked(campaignId);
+  await applyCampaignDateTransitions();
+  const campaign = await getCampaignRow(campaignId);
+  if (!campaign) throw new Error("Campaign not found in this environment");
+  await ensureCampaignStages(campaign.environment, campaign.id, campaign.status);
+  const stages = await listStagesForCampaign(campaignId);
+  if (isCampaignAudienceLocked(stages)) {
+    throw new Error(
+      "Recipient groups are locked after leaving Audience & communications",
+    );
+  }
 
   await envSql((t) => ({
     text: `delete from ${t.campaign_recipient_groups}
