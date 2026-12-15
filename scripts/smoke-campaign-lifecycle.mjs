@@ -41,7 +41,8 @@ const STAGE_DEFS = [
     key: "in_flight",
     name: "In flight",
     sort_order: 3,
-    checklist: "Scheduled activities window until the campaign end date",
+    checklist:
+      "Add or adjust communications from assets; window until end date",
   },
   {
     key: "closeout",

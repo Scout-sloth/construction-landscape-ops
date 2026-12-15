@@ -68,6 +68,8 @@ async function CampaignDetail({
   const communicationsLocked = isCampaignCommunicationsLocked(stages);
   const endLocked = isCampaignEndDateLocked(stages);
   const activeKey = stages.find((s) => s.status === "active")?.stage_key;
+  const communicationsEditable =
+    activeKey === "audience" || activeKey === "in_flight";
   const dateRangeLabel =
     campaign.start_date || campaign.end_date
       ? `${formatDate(campaign.start_date) || "—"} → ${formatDate(campaign.end_date) || "—"}`
@@ -86,7 +88,7 @@ async function CampaignDetail({
         }
       />
 
-      {detailsLocked || audienceLocked ? (
+      {detailsLocked || audienceLocked || communicationsLocked ? (
         <div className="lock-banner animate-rise" role="status">
           <strong>Stage locks</strong>
           <span className="muted">
@@ -94,8 +96,13 @@ async function CampaignDetail({
               ? " High-level details are locked after Define."
               : ""}
             {audienceLocked
-              ? " Recipient groups and communications are locked after Audience & communications."
+              ? " Recipient groups are locked after Audience & communications."
               : ""}
+            {communicationsLocked
+              ? " Communications are locked after leaving In flight."
+              : audienceLocked
+                ? " Communications stay editable through In flight."
+                : ""}
             {endLocked
               ? " End date is locked in Closeout & monitoring."
               : detailsLocked
@@ -261,9 +268,11 @@ async function CampaignDetail({
               Email now. Social, SMS, and print delivery can use the same model later.
               Sends are not executed from here yet — schedule and preconfigure only.
               {communicationsLocked
-                ? " Locked after leaving Audience & communications."
-                : activeKey === "audience"
-                  ? " Edit while Audience & communications is active."
+                ? " Locked after leaving In flight."
+                : communicationsEditable
+                  ? activeKey === "in_flight"
+                    ? " Add or adjust while In flight is active."
+                    : " Edit while Audience & communications is active."
                   : " Advance to Audience & communications to edit."}
             </p>
           </div>
@@ -432,7 +441,7 @@ async function CampaignDetail({
               <button
                 className="btn"
                 type="submit"
-                disabled={emailAssets.length === 0 || activeKey !== "audience"}
+                disabled={emailAssets.length === 0 || !communicationsEditable}
               >
                 Attach communication
               </button>
@@ -564,8 +573,8 @@ async function CampaignDetail({
           </h2>
           <p className="muted" style={{ marginTop: 0 }}>
             {activeKey === "in_flight"
-              ? `Scheduled activities window${campaign.end_date ? ` until ${formatDate(campaign.end_date)}` : ""}. Completing this stage (or reaching the end date) moves into Closeout & monitoring. Email blast send is deferred.`
-              : "Scheduled activities have ended. This stage stays open for response monitoring — it is not a terminal archive. Response logging lands in a later slice."}
+              ? `Scheduled activities window${campaign.end_date ? ` until ${formatDate(campaign.end_date)}` : ""}. You can still attach communications from assets above. Completing this stage (or reaching the end date) moves into Closeout & monitoring. Email blast send is deferred.`
+              : "Scheduled activities have ended. Communications and recipient groups are locked. This stage stays open for response monitoring — it is not a terminal archive. Response logging lands in a later slice."}
           </p>
         </section>
       ) : null}

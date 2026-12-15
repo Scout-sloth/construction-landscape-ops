@@ -247,7 +247,7 @@ export async function deleteCampaign(formData: FormData) {
  * Attach a planned communication from an asset. Copies subject/body so the
  * campaign keeps a snapshot even if the library asset changes later.
  * MVP channel is email; other channels are reserved for later senders.
- * Editable only while Audience & communications is active.
+ * Editable during Audience & communications and In flight.
  */
 export async function addCampaignCommunication(formData: FormData) {
   await requireViewer();
@@ -268,7 +268,7 @@ export async function addCampaignCommunication(formData: FormData) {
   const stages = await listStagesForCampaign(campaignId);
   if (isCampaignCommunicationsLocked(stages)) {
     throw new Error(
-      "Communications are locked after leaving Audience & communications",
+      "Communications are locked after leaving In flight",
     );
   }
 
@@ -326,7 +326,7 @@ export async function updateCampaignCommunication(formData: FormData) {
   const stages = await listStagesForCampaign(campaignId);
   if (isCampaignCommunicationsLocked(stages)) {
     throw new Error(
-      "Communications are locked after leaving Audience & communications",
+      "Communications are locked after leaving In flight",
     );
   }
 
@@ -361,7 +361,7 @@ export async function removeCampaignCommunication(formData: FormData) {
   const stages = await listStagesForCampaign(campaignId);
   if (isCampaignCommunicationsLocked(stages)) {
     throw new Error(
-      "Communications are locked after leaving Audience & communications",
+      "Communications are locked after leaving In flight",
     );
   }
 

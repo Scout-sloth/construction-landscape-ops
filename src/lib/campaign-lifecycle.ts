@@ -33,11 +33,15 @@ export function isCampaignAudienceLocked(
   return audience?.status === "done";
 }
 
-/** Communications are edited in stage 2; locked after leaving it. */
+/**
+ * Communications can be attached/edited during Audience & communications
+ * and In flight. Locked once In flight is left (Closeout).
+ */
 export function isCampaignCommunicationsLocked(
   stages: Pick<CampaignStage, "stage_key" | "status">[],
 ): boolean {
-  return isCampaignAudienceLocked(stages);
+  const inFlight = stages.find((s) => s.stage_key === "in_flight");
+  return inFlight?.status === "done";
 }
 
 /** End date editable until Closeout (monitoring). */
