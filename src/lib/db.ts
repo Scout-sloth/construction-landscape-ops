@@ -51,7 +51,8 @@ export async function sql<T = Record<string, unknown>>(
  * 007/009/010 would recreate them. Assets remain via 008's public.assets only.
  * Fresh campaigns live in 012_campaigns.sql; stages in 015_campaign_stages.sql;
  * ad hoc communication columns in 016_campaign_ad_hoc_communications.sql;
- * communication replies in 017_campaign_communication_replies.sql.
+ * communication replies in 017_campaign_communication_replies.sql;
+ * client-mail sends/replies in 018_contact_email_replies.sql.
  */
 const MIGRATION_SENTINELS: Record<string, Array<[string, string]>> = {
   "008_campaign_assets.sql": [["public", "assets"]],
@@ -70,6 +71,12 @@ const MIGRATION_SENTINELS: Record<string, Array<[string, string]>> = {
   "017_campaign_communication_replies.sql": [
     ["live", "campaign_communication_replies"],
     ["sandbox", "campaign_communication_replies"],
+  ],
+  "018_contact_email_replies.sql": [
+    ["live", "contact_email_sends"],
+    ["sandbox", "contact_email_sends"],
+    ["live", "contact_email_replies"],
+    ["sandbox", "contact_email_replies"],
   ],
 };
 

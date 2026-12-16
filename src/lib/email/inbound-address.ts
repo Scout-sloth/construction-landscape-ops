@@ -4,9 +4,10 @@ import {
 } from "@/lib/environment";
 
 /**
- * Plus-address Reply-To used to route Resend inbound replies back to a
- * campaign_communications row:
- *   plotline+{env}+{communicationId}@{RESEND_INBOUND_DOMAIN}
+ * Plus-address Reply-To used to route Resend inbound replies:
+ *   plotline+{env}+{routeId}@{RESEND_INBOUND_DOMAIN}
+ * routeId is a campaign_communications id, or a contact_email_sends id
+ * for CRM / project / Integrations mail. Same local-part format either way.
  */
 const LOCAL_PREFIX = "plotline";
 
@@ -26,6 +27,7 @@ export function buildCampaignReplyTo(
 
 export type ParsedInboundAddress = {
   environment: AppEnvironment;
+  /** Campaign communication id or client-mail send id from the plus-address. */
   communicationId: string;
 };
 

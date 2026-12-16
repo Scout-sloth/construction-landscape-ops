@@ -3,12 +3,20 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
+import { newId } from "@/lib/db";
+import {
+  createClientMailSend,
+  deleteClientMailSend,
+  markClientMailSendDelivered,
+} from "@/lib/email/client-mail";
 import {
   deliverCampaignEmails as blastCampaignEmails,
   type CampaignEmailRecipient,
 } from "@/lib/email/campaign-delivery";
 import { isEmailConfigured } from "@/lib/email";
+import { getActiveEnvironment } from "@/lib/environment";
 import { envSql } from "@/lib/repo";
+import type { ClientEmailSendSource } from "@/lib/types";
 
 export type { CampaignEmailRecipient };
 export { blastCampaignEmails as deliverCampaignEmails };
@@ -34,19 +42,39 @@ async function deliverToContact(input: {
   subject: string;
   body: string;
   createdBy: string;
+  source: ClientEmailSendSource;
+  projectId?: string | null;
 }): Promise<{ ok: true; messageId: string } | { ok: false; error: string }> {
   if (!input.contact.email.trim()) {
     return { ok: false, error: "missing_to" };
   }
+  const environment = await getActiveEnvironment();
+  const sendId = newId();
+  await createClientMailSend(
+    {
+      id: sendId,
+      contactId: input.contact.id,
+      projectId: input.projectId ?? null,
+      source: input.source,
+      subject: input.subject,
+      body: input.body,
+      createdBy: input.createdBy,
+    },
+    environment,
+  );
   const blast = await blastCampaignEmails({
     recipients: [input.contact],
     subject: input.subject,
     body: input.body,
     createdBy: input.createdBy,
+    environment,
+    replyRouteId: sendId,
   });
   if (blast.sent > 0 && blast.messageIds[0]) {
+    await markClientMailSendDelivered(sendId, blast.messageIds[0], environment);
     return { ok: true, messageId: blast.messageIds[0] };
   }
+  await deleteClientMailSend(sendId, environment);
   return { ok: false, error: "send_failed" };
 }
 
@@ -78,6 +106,7 @@ export async function sendContactEmail(formData: FormData) {
     subject,
     body,
     createdBy: viewer.sub,
+    source: "client",
   });
 
   if (!result.ok) {
@@ -136,6 +165,8 @@ export async function sendProjectEmail(formData: FormData) {
     subject,
     body,
     createdBy: viewer.sub,
+    source: "project",
+    projectId,
   });
 
   if (!result.ok) {
@@ -183,6 +214,7 @@ export async function sendTestEmail(formData: FormData) {
     subject,
     body,
     createdBy: viewer.sub,
+    source: "integrations",
   });
 
   if (!result.ok) {

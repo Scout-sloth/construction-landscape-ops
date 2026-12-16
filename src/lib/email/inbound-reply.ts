@@ -53,6 +53,7 @@ export async function upsertContactByEmail(
     email: string;
     name?: string;
     createdBy?: string;
+    originNote?: string;
   },
   environment?: AppEnvironment,
 ): Promise<{ contact: Contact; created: boolean } | { error: string }> {
@@ -107,7 +108,7 @@ export async function upsertContactByEmail(
         id,
         name,
         email,
-        "Created from campaign email reply",
+        (input.originNote ?? "").trim() || "Created from campaign email reply",
         createdBy,
       ],
     }),

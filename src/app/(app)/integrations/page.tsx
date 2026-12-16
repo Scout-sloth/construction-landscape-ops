@@ -97,7 +97,7 @@ async function IntegrationsContent({
               <p className="muted" style={{ minHeight: "3.2rem" }}>
                 {isEmail
                   ? live
-                    ? "Resend outbound is live from .env.local. For reply ingest, set RESEND_INBOUND_DOMAIN + RESEND_WEBHOOK_SECRET (signing secret from the Resend webhook details page) and point email.received at /api/webhooks/resend."
+                    ? "Resend outbound is live from .env.local. For reply ingest, set RESEND_INBOUND_DOMAIN + RESEND_WEBHOOK_SECRET (signing secret from the Resend webhook details page) and point email.received at /api/webhooks/resend. Client, project, and Integrations sends then use the same plus-address Reply-To as campaign mail."
                     : "Set RESEND_API_KEY and RESEND_FROM in .env.local to enable outbound email. Optional inbound: RESEND_INBOUND_DOMAIN and RESEND_WEBHOOK_SECRET."
                   : item.description}
               </p>

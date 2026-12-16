@@ -11,12 +11,13 @@ import {
 } from "@/lib/email/resend-inbound";
 
 /**
- * Resend inbound webhook for campaign email replies.
+ * Resend inbound webhook for campaign and client-mail email replies.
  *
  * Real Resend events: type email.received (metadata only) + Svix signature
  * headers when RESEND_WEBHOOK_SECRET is set. Body is fetched via Receiving API.
- * Communication routing uses Reply-To plus-addressing
- * (plotline+{env}+{communicationId}@{RESEND_INBOUND_DOMAIN}).
+ * Routing uses Reply-To plus-addressing
+ * (plotline+{env}+{routeId}@{RESEND_INBOUND_DOMAIN}). routeId is a campaign
+ * communication id, or a CRM/project/Integrations send id.
  *
  * Local MVP stub still accepted when secret is unset, or with Bearer /
  * x-resend-webhook-secret matching the secret:
@@ -60,6 +61,7 @@ export async function POST(request: Request) {
     contact_id: result.contact_id,
     contact_created: result.contact_created,
     environment: result.environment,
+    route: result.route,
     verified: auth.verified,
   });
 }
@@ -71,6 +73,6 @@ export async function GET() {
     secret_configured: Boolean(process.env.RESEND_WEBHOOK_SECRET?.trim()),
     inbound_domain: getInboundReplyDomain() || null,
     hint:
-      "POST email.received (Svix-signed when RESEND_WEBHOOK_SECRET is set). Route via plotline+{env}+{communicationId}@{RESEND_INBOUND_DOMAIN} or stub data.communication_id.",
+      "POST email.received (Svix-signed when RESEND_WEBHOOK_SECRET is set). Route via plotline+{env}+{routeId}@{RESEND_INBOUND_DOMAIN} or stub data.communication_id. routeId is a campaign communication or a client-mail send.",
   });
 }

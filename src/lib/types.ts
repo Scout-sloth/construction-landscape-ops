@@ -250,6 +250,42 @@ export type CampaignCommunicationReply = {
   created_at: string;
 };
 
+export type ClientEmailSendSource = "client" | "project" | "integrations";
+
+/** Outbound CRM / project / Integrations email that can receive a plus-addressed reply. */
+export type ClientEmailSend = {
+  id: string;
+  contact_id: string;
+  project_id: string | null;
+  source: ClientEmailSendSource;
+  subject: string;
+  body: string;
+  provider_message_id: string | null;
+  created_by: string;
+  sent_at: string;
+  created_at: string;
+};
+
+/** Inbound reply attached to a client-mail send and shown on that client. */
+export type ClientEmailReply = {
+  id: string;
+  send_id: string;
+  contact_id: string;
+  replier_contact_id: string | null;
+  replier_contact_name?: string | null;
+  from_email: string;
+  from_name: string;
+  subject: string;
+  body: string;
+  source: "webhook";
+  provider_message_id: string | null;
+  occurred_at: string;
+  created_by: string;
+  created_at: string;
+  send_source?: ClientEmailSendSource | null;
+  send_subject?: string | null;
+};
+
 /**
  * Target recipient group. source_kind is always `placeholder` until real
  * audience sourcing lands — do not treat these as live CRM segments.

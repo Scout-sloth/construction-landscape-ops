@@ -23,7 +23,7 @@ Transactional data lives in separate Postgres schemas with mirrored tables:
 
 | Schema | Tables |
 | --- | --- |
-| `live` | `contacts`, `projects`, `project_stages`, `follow_ups`, `contact_interactions`, `campaigns`, `campaign_communications`, `campaign_recipient_groups` |
+| `live` | `contacts`, `projects`, `project_stages`, `follow_ups`, `contact_interactions`, `contact_email_sends`, `contact_email_replies`, `campaigns`, `campaign_communications`, `campaign_recipient_groups` |
 | `sandbox` | same mirrored set |
 | `public` (shared) | `users`, `workflow_templates`, `workflow_template_stages`, `assets`, `integrations` |
 
@@ -54,11 +54,11 @@ Open [http://localhost:3000](http://localhost:3000). Sign in with local demo use
 
 1. In Resend → **Emails** → **Receiving**, copy your `*.resend.app` receiving domain (or verify a custom MX domain).
 2. Set `RESEND_INBOUND_DOMAIN` in `.env.local` to that domain (no `https://`, no path).
-3. Campaign sends then set **Reply-To** to `plotline+{live|sandbox}+{communicationId}@{domain}` so replies map to the right communication.
-4. Add a webhook: Resend → **Webhooks** → **Add Webhook** → URL `https://<public-host>/api/webhooks/resend` → event **`email.received`**.
+3. Campaign, CRM client, project, and Integrations sends then set **Reply-To** to `plotline+{live|sandbox}+{routeId}@{domain}`. Campaign mail uses the communication id; client mail uses the send id. Replies map to the matching campaign communication or client.
+4. Add a webhook: Resend → **Webhooks** → **Add Webhook** → URL `https://<public-host>/api/webhooks/resend` → event **`email.received`**. Production is `https://ihavebricksyoubuymybricks.com/api/webhooks/resend`.
 5. Copy the webhook **signing secret** (`whsec_…`) into `RESEND_WEBHOOK_SECRET` (never paste secrets into chat). Restart `npm run dev`.
 6. Localhost is not reachable from Resend — use a tunnel (`ngrok http 3000` or `cloudflared tunnel --url http://localhost:3000`) and put that HTTPS origin in the webhook URL. Neither tool was installed on this machine when inbound was wired; install one if you need live webhook tests locally.
-7. Manual **Log reply** on the campaign page still works without inbound.
+7. Manual **Log reply** on the campaign page still works without inbound. Client-mail replies show on the CRM client page.
 
 ### Scheduled campaign emails (local MVP)
 

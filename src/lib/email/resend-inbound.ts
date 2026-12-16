@@ -1,8 +1,13 @@
 import { Resend } from "resend";
 import {
+  findClientMailSend,
+  recordClientEmailReply,
+} from "@/lib/email/client-mail";
+import {
   parseFromHeader,
   recordCampaignCommunicationReply,
 } from "@/lib/email/inbound-reply";
+import { envSql } from "@/lib/repo";
 import {
   parseInboundReplyAddress,
   type ParsedInboundAddress,
@@ -176,8 +181,9 @@ function asAddressList(
 }
 
 /**
- * Map a Resend email.received (or MVP stub) payload onto the shared
- * recordCampaignCommunicationReply path used by Log reply.
+ * Map a Resend email.received (or MVP stub) payload onto campaign Log reply
+ * when the route id is a campaign communication, or onto the client-mail
+ * reply path when it is a CRM/project/Integrations send id.
  */
 export async function ingestResendInboundEvent(
   payload: ResendInboundEvent,
@@ -190,6 +196,7 @@ export async function ingestResendInboundEvent(
       contact_id: string;
       contact_created: boolean;
       environment: AppEnvironment;
+      route: "campaign" | "client";
       ignored?: undefined;
     }
   | { ok: true; ignored: true; reason: string }
@@ -279,42 +286,90 @@ export async function ingestResendInboundEvent(
     ""
   ).trim();
 
-  const result = await recordCampaignCommunicationReply(
+  const occurredAt =
+    data.created_at ||
+    payload.created_at ||
+    fetched?.createdAt ||
+    new Date();
+
+  const campaignRows = await envSql<{ id: string }>(
+    (t) => ({
+      text: `select id from ${t.campaign_communications} where id = $1`,
+      params: [communicationId],
+    }),
+    env,
+  );
+
+  if (campaignRows[0]) {
+    const result = await recordCampaignCommunicationReply(
+      {
+        communicationId,
+        campaignId:
+          (data.campaign_id || payload.campaign_id || "").trim() || undefined,
+        fromEmail,
+        fromName,
+        subject,
+        body,
+        source: "webhook",
+        providerMessageId: emailId || null,
+        occurredAt,
+        createdBy: "resend-webhook",
+      },
+      env,
+    );
+
+    if (!result.ok) {
+      const status =
+        result.error === "communication_not_found" ||
+        result.error === "campaign_mismatch"
+          ? 404
+          : 400;
+      return { ok: false, error: result.error, status };
+    }
+
+    return {
+      ok: true,
+      duplicate: result.duplicate,
+      reply_id: result.reply.id,
+      contact_id: result.contact.id,
+      contact_created: result.created,
+      environment: env,
+      route: "campaign",
+    };
+  }
+
+  const clientSend = await findClientMailSend(communicationId, env);
+  if (!clientSend) {
+    return { ok: false, error: "communication_not_found", status: 404 };
+  }
+
+  const clientResult = await recordClientEmailReply(
     {
-      communicationId,
-      campaignId:
-        (data.campaign_id || payload.campaign_id || "").trim() || undefined,
+      sendId: communicationId,
       fromEmail,
       fromName,
       subject,
       body,
-      source: "webhook",
       providerMessageId: emailId || null,
-      occurredAt:
-        data.created_at ||
-        payload.created_at ||
-        fetched?.createdAt ||
-        new Date(),
+      occurredAt,
       createdBy: "resend-webhook",
     },
     env,
   );
 
-  if (!result.ok) {
+  if (!clientResult.ok) {
     const status =
-      result.error === "communication_not_found" ||
-      result.error === "campaign_mismatch"
-        ? 404
-        : 400;
-    return { ok: false, error: result.error, status };
+      clientResult.error === "send_not_found" ? 404 : 400;
+    return { ok: false, error: clientResult.error, status };
   }
 
   return {
     ok: true,
-    duplicate: result.duplicate,
-    reply_id: result.reply.id,
-    contact_id: result.contact.id,
-    contact_created: result.created,
+    duplicate: clientResult.duplicate,
+    reply_id: clientResult.reply.id,
+    contact_id: clientResult.contact.id,
+    contact_created: clientResult.created,
     environment: env,
+    route: "client",
   };
 }
