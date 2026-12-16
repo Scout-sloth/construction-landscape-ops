@@ -19,6 +19,42 @@ async function readMigration(name) {
   return readFile(path.join(migrationsDir, name), "utf8");
 }
 
+function usernameFromUrl(connectionString) {
+  try {
+    return decodeURIComponent(new URL(connectionString).username || "");
+  } catch {
+    return "";
+  }
+}
+
+function quoteIdent(value) {
+  return `"${String(value).replaceAll('"', '""')}"`;
+}
+
+/**
+ * If migrate ran as a different role than DATABASE_URL, the app cannot read
+ * newly created tables. Grant the app role access to the client-mail tables.
+ * Never print role passwords or connection strings.
+ */
+async function grantClientMailTablesToAppRole(client) {
+  const appRole = usernameFromUrl(url);
+  if (!appRole) return;
+  const current = (
+    await client.query("select current_user as name")
+  ).rows[0]?.name;
+  if (!current || current === appRole) return;
+  const role = quoteIdent(appRole);
+  for (const schema of ["live", "sandbox"]) {
+    await client.query(`grant usage on schema ${schema} to ${role}`);
+    for (const table of ["contact_email_sends", "contact_email_replies"]) {
+      await client.query(
+        `grant select, insert, update, delete on ${schema}.${table} to ${role}`,
+      );
+    }
+  }
+  console.log("migrate: granted client-mail tables to the app database role");
+}
+
 if (url !== "") {
   const client = new pg.Client({
     connectionString: process.env.DATABASE_URL_UNPOOLED?.trim() || url,
@@ -55,6 +91,7 @@ if (url !== "") {
       readMigration,
       log: console.log,
     });
+    await grantClientMailTablesToAppRole(client);
     console.log("migrate: postgres up to date");
   } finally {
     await client.end();
