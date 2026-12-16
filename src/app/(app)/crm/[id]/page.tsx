@@ -12,6 +12,7 @@ import { sendContactEmail } from "@/actions/email";
 import { PageHeader } from "@/components/page-header";
 import { isEmailConfigured } from "@/lib/email";
 import { listClientEmailRepliesForContact } from "@/lib/email/client-mail";
+import { describeEmailInteractions } from "@/lib/email/interaction-display";
 import {
   getContact,
   listFollowUpsForContact,
@@ -94,6 +95,7 @@ async function ContactDetail({
     const message = error instanceof Error ? error.message : "query_failed";
     console.error("[crm] client email replies unavailable:", message);
   }
+  const emailDisplays = await describeEmailInteractions(interactions);
   const defaultOccurredAt = localDateTimeInputValue();
   const emailConfigured = isEmailConfigured();
   const statusMessage = emailStatusMessage(email, reason);
@@ -448,16 +450,42 @@ async function ContactDetail({
           <p className="muted">No interactions logged yet.</p>
         ) : (
           <ul style={{ margin: 0, paddingLeft: "1.1rem" }}>
-            {interactions.map((item) => (
-              <li key={item.id} style={{ marginBottom: "0.75rem" }}>
-                <strong>
-                  {INTERACTION_TYPES.find((entry) => entry.id === item.type)?.label ??
-                    item.type}
-                </strong>{" "}
-                <span className="badge badge-muted">{formatDateTime(item.occurred_at)}</span>
-                <p style={{ margin: "0.3rem 0 0" }}>{item.summary}</p>
-              </li>
-            ))}
+            {interactions.map((item) => {
+              const emailDisplay = emailDisplays.get(item.id);
+              return (
+                <li key={item.id} style={{ marginBottom: "0.75rem" }}>
+                  <strong>
+                    {INTERACTION_TYPES.find((entry) => entry.id === item.type)?.label ??
+                      item.type}
+                  </strong>{" "}
+                  <span className="badge badge-muted">{formatDateTime(item.occurred_at)}</span>
+                  {emailDisplay ? (
+                    <div style={{ margin: "0.3rem 0 0" }}>
+                      <p style={{ margin: 0 }}>
+                        <strong>{emailDisplay.sender}</strong>
+                        <span className="muted"> · </span>
+                        {emailDisplay.subject}
+                      </p>
+                      {emailDisplay.body ? (
+                        <details className="interaction-message">
+                          <summary>Message</summary>
+                          <p
+                            style={{
+                              margin: "0.4rem 0 0",
+                              whiteSpace: "pre-wrap",
+                            }}
+                          >
+                            {emailDisplay.body}
+                          </p>
+                        </details>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <p style={{ margin: "0.3rem 0 0" }}>{item.summary}</p>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
