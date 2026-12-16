@@ -2,8 +2,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { LoginForm } from "@/components/login-form";
-import { DEMO_CREDENTIALS, getViewer } from "@/lib/auth";
-import { ENV_LABELS } from "@/lib/environment";
+import { getViewer } from "@/lib/auth";
 
 export const instant = false;
 
@@ -56,36 +55,6 @@ function LoginScreen() {
         </div>
 
         <LoginForm />
-
-        <section
-          style={{
-            padding: "1rem",
-            borderRadius: 14,
-            background: "rgba(22, 53, 40, 0.05)",
-            border: "1px solid var(--line)",
-          }}
-        >
-          <p className="eyebrow" style={{ marginBottom: "0.65rem" }}>
-            Demo credentials
-          </p>
-          <div className="stack" style={{ gap: "0.75rem" }}>
-            {DEMO_CREDENTIALS.map((cred) => (
-              <div key={cred.username}>
-                <p style={{ margin: 0, fontWeight: 650 }}>
-                  {cred.displayName} · {ENV_LABELS[cred.environment]} only
-                </p>
-                <p
-                  className="muted"
-                  style={{ margin: "0.25rem 0 0", fontFamily: "ui-monospace, monospace" }}
-                >
-                  username: {cred.username}
-                  <br />
-                  password: {cred.password}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
       </div>
     </div>
   );

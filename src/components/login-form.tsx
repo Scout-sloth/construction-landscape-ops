@@ -14,10 +14,9 @@ export function LoginForm() {
         <span className="eyebrow">Username</span>
         <input
           name="username"
-          autoComplete="off"
+          autoComplete="username"
           required
-          defaultValue="sandboxuser"
-          placeholder="sandboxuser"
+          placeholder="Username"
         />
       </label>
       <label className="stack" style={{ gap: "0.35rem" }}>
@@ -25,10 +24,9 @@ export function LoginForm() {
         <input
           name="password"
           type="password"
-          autoComplete="new-password"
+          autoComplete="current-password"
           required
-          defaultValue="sandbox123"
-          placeholder="sandbox123"
+          placeholder="Password"
         />
       </label>
       {state.error ? (
