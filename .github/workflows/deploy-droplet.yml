@@ -117,11 +117,44 @@ jobs:
             exit 1
           fi
 
-          set -a
-          # Load droplet env for migrate/build. Do not print values.
-          # shellcheck disable=SC1091
-          . "$app/.env.local"
-          set +a
+          # Load KEY=VALUE lines without executing the file as a shell script.
+          # Do not print values.
+          load_env_file() {
+            local file="$1"
+            local line key value lineno=0
+            while IFS= read -r line || [ -n "$line" ]; do
+              lineno=$((lineno + 1))
+              line="${line%$'\r'}"
+              if [ "$lineno" -eq 1 ]; then
+                line="${line#$'\xEF\xBB\xBF'}"
+              fi
+              if [[ "$line" =~ ^[[:space:]]*$ ]]; then
+                continue
+              fi
+              if [[ "$line" =~ ^[[:space:]]*# ]]; then
+                continue
+              fi
+              line="${line#"${line%%[![:space:]]*}"}"
+              if [[ "$line" == export[[:space:]]* ]]; then
+                line="${line#export}"
+                line="${line#"${line%%[![:space:]]*}"}"
+              fi
+              if [[ ! "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+                echo "Refusing deploy: ${file} line ${lineno} is not a KEY=VALUE assignment." >&2
+                exit 1
+              fi
+              key="${BASH_REMATCH[1]}"
+              value="${BASH_REMATCH[2]}"
+              if [[ "$value" =~ ^\"(.*)\"$ ]]; then
+                value="${BASH_REMATCH[1]}"
+              elif [[ "$value" =~ ^\'(.*)\'$ ]]; then
+                value="${BASH_REMATCH[1]}"
+              fi
+              export "${key}=${value}"
+            done < "$file"
+          }
+
+          load_env_file "$app/.env.local"
 
           if [ -z "${DATABASE_URL-}" ]; then
             echo "Refusing deploy: DATABASE_URL is not set in ${app}/.env.local." >&2
