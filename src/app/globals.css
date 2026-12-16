@@ -543,6 +543,16 @@ h2,
   padding-top: 0.85rem;
 }
 
+.interaction-message {
+  margin-top: 0.35rem;
+}
+
+.interaction-message > summary {
+  cursor: pointer;
+  color: var(--stone);
+  font-size: 0.88rem;
+}
+
 .reply-list {
   list-style: none;
   margin: 0;
