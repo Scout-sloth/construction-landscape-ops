@@ -25,17 +25,16 @@ export type Viewer = {
 
 export { SESSION_COOKIE } from "./session";
 
+/** Seed accounts. Passwords are never stored in source. */
 export const DEMO_CREDENTIALS = [
   {
     username: "liveuser",
-    password: "live123",
     role: "owner" as const,
     displayName: "Prod",
     environment: "live" as const,
   },
   {
     username: "sandboxuser",
-    password: "sandbox123",
     role: "dev" as const,
     displayName: "Dev",
     environment: "sandbox" as const,
@@ -47,6 +46,17 @@ const LEGACY_USERNAMES: Record<string, string> = {
   owner: "liveuser",
   dev: "sandboxuser",
 };
+
+function seedPasswordFor(username: string): string | null {
+  const value =
+    username === "liveuser"
+      ? process.env.PLOTLINE_LIVEUSER_PASSWORD
+      : username === "sandboxuser"
+        ? process.env.PLOTLINE_SANDBOXUSER_PASSWORD
+        : undefined;
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
 
 export function environmentForRole(role: UserRole): AppEnvironment {
   return role === "owner" ? "live" : "sandbox";
@@ -95,12 +105,8 @@ export async function ensureSeedUsers(): Promise<void> {
       [cred.username],
     );
     if (existing[0]) {
-      if (!verifyPassword(cred.password, existing[0].password_hash)) {
-        await sql(
-          `update ${users} set password_hash = $1 where username = $2`,
-          [hashPassword(cred.password), cred.username],
-        );
-      }
+      // Never rewrite stored hashes from source. A restart or login must not
+      // restore demo passwords or rotate production passwords from this file.
       if (existing[0].display_name !== cred.displayName) {
         await sql(
           `update ${users} set display_name = $1 where username = $2`,
@@ -109,13 +115,17 @@ export async function ensureSeedUsers(): Promise<void> {
       }
       continue;
     }
+    const seedPassword = seedPasswordFor(cred.username);
+    if (!seedPassword) {
+      continue;
+    }
     await sql(
       `insert into ${users} (id, username, password_hash, role, display_name)
        values ($1, $2, $3, $4, $5)`,
       [
         newId(),
         cred.username,
-        hashPassword(cred.password),
+        hashPassword(seedPassword),
         cred.role,
         cred.displayName,
       ],
