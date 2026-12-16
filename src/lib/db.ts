@@ -19,6 +19,7 @@ export async function sql<T = Record<string, unknown>>(
 ): Promise<T[]> {
   if (databaseUrl !== "") {
     cache.dbPool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
+    await ensurePostgresMigrations(cache.dbPool);
     return (await cache.dbPool.query(text, params)).rows as T[];
   }
   const building =
@@ -142,6 +143,112 @@ async function repairMissingRelations(
       "insert into schema_migrations (name) values ($1) on conflict do nothing",
       [file],
     );
+  }
+}
+
+async function repairMissingPostgresRelations(
+  client: pg.PoolClient,
+  migrationsDir: string,
+): Promise<void> {
+  for (const [file, tables] of Object.entries(MIGRATION_SENTINELS)) {
+    let missing = false;
+    for (const [schema, name] of tables) {
+      // pg_class lists tables even when the current role has no grant.
+      // information_schema.tables would hide an unreadable table and then
+      // a CREATE would fail with "already exists", taking down every query.
+      const rows = await client.query(
+        `select 1 as ok
+         from pg_class c
+         join pg_namespace n on n.oid = c.relnamespace
+         where n.nspname = $1 and c.relname = $2 and c.relkind = 'r'`,
+        [schema, name],
+      );
+      if (rows.rows.length === 0) {
+        missing = true;
+        break;
+      }
+    }
+    if (!missing) continue;
+    const migration = await readFile(path.join(migrationsDir, file), "utf8");
+    await client.query(migration);
+    await client.query(
+      "insert into schema_migrations (name) values ($1) on conflict do nothing",
+      [file],
+    );
+  }
+
+  for (const [file, columns] of Object.entries(MIGRATION_COLUMN_SENTINELS)) {
+    let missing = false;
+    for (const [schema, table, column] of columns) {
+      const rows = await client.query(
+        `select 1 as ok
+         from pg_attribute a
+         join pg_class c on c.oid = a.attrelid
+         join pg_namespace n on n.oid = c.relnamespace
+         where n.nspname = $1 and c.relname = $2 and a.attname = $3
+           and a.attnum > 0 and not a.attisdropped`,
+        [schema, table, column],
+      );
+      if (rows.rows.length === 0) {
+        missing = true;
+        break;
+      }
+    }
+    if (!missing) continue;
+    const migration = await readFile(path.join(migrationsDir, file), "utf8");
+    await client.query(migration);
+    await client.query(
+      "insert into schema_migrations (name) values ($1) on conflict do nothing",
+      [file],
+    );
+  }
+}
+
+/**
+ * Production uses Postgres through DATABASE_URL and does not run the PGlite
+ * migrator. Apply pending files and repair missing sentinel tables on the
+ * same connection the app queries, so a client page cannot 500 just because
+ * a new table was created on a different role or URL.
+ */
+async function ensurePostgresMigrations(pool: pg.Pool): Promise<void> {
+  if (migrationsSyncedForModule) return;
+  const client = await pool.connect();
+  try {
+    await client.query("select pg_advisory_lock(7272741)");
+    await client.query(
+      "create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())",
+    );
+    const done = new Set(
+      (await client.query<{ name: string }>("select name from schema_migrations"))
+        .rows.map((row) => row.name),
+    );
+    const dir = path.join(process.cwd(), "migrations");
+    const files = (await readdir(dir).catch(() => []))
+      .filter((file) => file.endsWith(".sql"))
+      .sort();
+    for (const file of files.filter((name) => !done.has(name))) {
+      const migration = await readFile(path.join(dir, file), "utf8");
+      await client.query("begin");
+      try {
+        await client.query(migration);
+        await client.query("insert into schema_migrations (name) values ($1)", [
+          file,
+        ]);
+        await client.query("commit");
+      } catch (error) {
+        await client.query("rollback");
+        throw error;
+      }
+    }
+    await repairMissingPostgresRelations(client, dir);
+    migrationsSyncedForModule = true;
+  } catch (error) {
+    migrationsSyncedForModule = false;
+    const message = error instanceof Error ? error.message : "migration_failed";
+    console.error("[db] postgres migration check failed:", message);
+  } finally {
+    await client.query("select pg_advisory_unlock(7272741)").catch(() => undefined);
+    client.release();
   }
 }
 

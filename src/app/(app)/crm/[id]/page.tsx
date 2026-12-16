@@ -17,7 +17,7 @@ import {
   listFollowUpsForContact,
   listInteractionsForContact,
 } from "@/lib/queries/contacts";
-import type { ClientEmailSendSource } from "@/lib/types";
+import type { ClientEmailReply, ClientEmailSendSource } from "@/lib/types";
 import { listTemplates } from "@/lib/queries/projects";
 import { formatDate, formatDateTime, localDateTimeInputValue } from "@/lib/format";
 import { INTERACTION_TYPES, PIPELINE_STAGES } from "@/lib/types";
@@ -78,15 +78,22 @@ async function ContactDetail({
   reason?: string;
 }) {
   await connection();
-  const [contact, followUps, interactions, templates, emailReplies] =
-    await Promise.all([
-      getContact(id),
-      listFollowUpsForContact(id),
-      listInteractionsForContact(id),
-      listTemplates(),
-      listClientEmailRepliesForContact(id),
-    ]);
+  const [contact, followUps, interactions, templates] = await Promise.all([
+    getContact(id),
+    listFollowUpsForContact(id),
+    listInteractionsForContact(id),
+    listTemplates(),
+  ]);
   if (!contact) notFound();
+  let emailReplies: ClientEmailReply[] = [];
+  let emailRepliesUnavailable = false;
+  try {
+    emailReplies = await listClientEmailRepliesForContact(id);
+  } catch (error) {
+    emailRepliesUnavailable = true;
+    const message = error instanceof Error ? error.message : "query_failed";
+    console.error("[crm] client email replies unavailable:", message);
+  }
   const defaultOccurredAt = localDateTimeInputValue();
   const emailConfigured = isEmailConfigured();
   const statusMessage = emailStatusMessage(email, reason);
@@ -338,7 +345,12 @@ async function ContactDetail({
           Replies to emails sent from this client, a linked project, or Integrations
           appear here. The From sender is matched or added as a client.
         </p>
-        {emailReplies.length === 0 ? (
+        {emailRepliesUnavailable ? (
+          <p className="muted" style={{ margin: 0 }}>
+            Email replies could not be loaded. The rest of this client page is
+            still available.
+          </p>
+        ) : emailReplies.length === 0 ? (
           <p className="muted" style={{ margin: 0 }}>
             No inbound replies yet.
           </p>
