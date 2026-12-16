@@ -9,7 +9,8 @@
     "migrate": "node scripts/migrate.mjs",
     "lint": "eslint",
     "jobs:due-scheduled-emails": "node scripts/run-due-scheduled-emails.mjs",
-    "smoke:scheduled-send": "node scripts/smoke-scheduled-send.mjs"
+    "smoke:scheduled-send": "node scripts/smoke-scheduled-send.mjs",
+    "smoke:client-mail-replies": "node scripts/smoke-client-mail-replies.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

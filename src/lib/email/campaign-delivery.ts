@@ -138,8 +138,10 @@ async function deliverToContact(
 /**
  * Blast the same subject/body to resolved campaign contacts via Resend.
  * Skips blank emails; returns per-recipient outcomes for partial sends.
- * When communicationId + environment are set and RESEND_INBOUND_DOMAIN is
+ * When a route id + environment are set and RESEND_INBOUND_DOMAIN is
  * configured, Reply-To plus-addresses route inbound replies to that row.
+ * Campaign sends pass communicationId; client/project/Integrations sends
+ * pass replyRouteId (contact_email_sends id). Same plus-address format.
  */
 export async function deliverCampaignEmails(input: {
   recipients: CampaignEmailRecipient[];
@@ -148,6 +150,7 @@ export async function deliverCampaignEmails(input: {
   createdBy: string;
   environment?: AppEnvironment;
   communicationId?: string;
+  replyRouteId?: string;
 }): Promise<{
   sent: number;
   failed: number;
@@ -158,9 +161,10 @@ export async function deliverCampaignEmails(input: {
   let failed = 0;
   let skipped = 0;
   const messageIds: string[] = [];
+  const routeId = (input.communicationId || input.replyRouteId || "").trim();
   const replyTo =
-    input.communicationId && input.environment
-      ? buildCampaignReplyTo(input.communicationId, input.environment)
+    routeId && input.environment
+      ? buildCampaignReplyTo(routeId, input.environment)
       : undefined;
 
   for (const contact of input.recipients) {

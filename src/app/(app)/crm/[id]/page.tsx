@@ -11,11 +11,13 @@ import {
 import { sendContactEmail } from "@/actions/email";
 import { PageHeader } from "@/components/page-header";
 import { isEmailConfigured } from "@/lib/email";
+import { listClientEmailRepliesForContact } from "@/lib/email/client-mail";
 import {
   getContact,
   listFollowUpsForContact,
   listInteractionsForContact,
 } from "@/lib/queries/contacts";
+import type { ClientEmailSendSource } from "@/lib/types";
 import { listTemplates } from "@/lib/queries/projects";
 import { formatDate, formatDateTime, localDateTimeInputValue } from "@/lib/format";
 import { INTERACTION_TYPES, PIPELINE_STAGES } from "@/lib/types";
@@ -35,6 +37,18 @@ function emailStatusMessage(
       return "Subject and message body are required.";
     default:
       return "Email send failed. With onboarding@resend.dev, send only to your Resend account email.";
+  }
+}
+
+function sendSourceLabel(source: ClientEmailSendSource | null | undefined): string {
+  switch (source) {
+    case "project":
+      return "Project send";
+    case "integrations":
+      return "Integrations test";
+    case "client":
+    default:
+      return "Client send";
   }
 }
 
@@ -64,12 +78,14 @@ async function ContactDetail({
   reason?: string;
 }) {
   await connection();
-  const [contact, followUps, interactions, templates] = await Promise.all([
-    getContact(id),
-    listFollowUpsForContact(id),
-    listInteractionsForContact(id),
-    listTemplates(),
-  ]);
+  const [contact, followUps, interactions, templates, emailReplies] =
+    await Promise.all([
+      getContact(id),
+      listFollowUpsForContact(id),
+      listInteractionsForContact(id),
+      listTemplates(),
+      listClientEmailRepliesForContact(id),
+    ]);
   if (!contact) notFound();
   const defaultOccurredAt = localDateTimeInputValue();
   const emailConfigured = isEmailConfigured();
@@ -311,6 +327,63 @@ async function ContactDetail({
             Configure <code>RESEND_API_KEY</code> and <code>RESEND_FROM</code> in{" "}
             <code>.env.local</code>, then restart the dev server.
           </p>
+        )}
+      </section>
+
+      <section className="panel animate-rise stagger-3" style={{ padding: "1.25rem" }}>
+        <h2 className="h-display" style={{ margin: "0 0 0.5rem", fontSize: "1.25rem" }}>
+          Email replies
+        </h2>
+        <p className="muted" style={{ margin: "0 0 1rem", maxWidth: 720 }}>
+          Replies to emails sent from this client, a linked project, or Integrations
+          appear here. The From sender is matched or added as a client.
+        </p>
+        {emailReplies.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>
+            No inbound replies yet.
+          </p>
+        ) : (
+          <ul className="reply-list">
+            {emailReplies.map((item) => (
+              <li key={item.id} className="reply-item">
+                <div className="row space-between wrap" style={{ gap: "0.5rem" }}>
+                  <div>
+                    <strong>
+                      {item.from_name || item.replier_contact_name || item.from_email}
+                    </strong>
+                    <span className="muted" style={{ marginLeft: "0.4rem", fontSize: "0.85rem" }}>
+                      {item.from_email}
+                    </span>
+                  </div>
+                  <span className="muted" style={{ fontSize: "0.85rem" }}>
+                    {formatDateTime(item.occurred_at)}
+                    {" · "}
+                    {sendSourceLabel(item.send_source)}
+                  </span>
+                </div>
+                {item.subject ? (
+                  <div style={{ fontWeight: 600, marginTop: "0.25rem" }}>{item.subject}</div>
+                ) : null}
+                {item.body ? (
+                  <p className="muted" style={{ margin: "0.35rem 0 0", whiteSpace: "pre-wrap" }}>
+                    {item.body}
+                  </p>
+                ) : null}
+                {item.replier_contact_id &&
+                item.replier_contact_id !== contact.id ? (
+                  <div style={{ marginTop: "0.4rem" }}>
+                    <Link
+                      href={`/crm/${item.replier_contact_id}`}
+                      className="muted"
+                      style={{ fontSize: "0.85rem" }}
+                    >
+                      Open sender in Clients
+                    </Link>
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 
