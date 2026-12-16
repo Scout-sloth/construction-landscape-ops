@@ -1,0 +1,141 @@
+# Deploy Plotline to the DigitalOcean droplet after main updates.
+# Secrets are read from the repository Actions secrets. Never commit them.
+name: Deploy droplet
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-droplet
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check required secrets
+        env:
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
+          DROPLET_USER: ${{ secrets.DROPLET_USER }}
+          DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in DROPLET_HOST DROPLET_USER DROPLET_SSH_KEY; do
+            value="${!name-}"
+            if [ -z "$value" ]; then
+              echo "Missing required secret: ${name}" >&2
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Add the missing repository secrets under Settings → Secrets and variables → Actions, then re-run this workflow." >&2
+            exit 1
+          fi
+          echo "Required deploy secrets are present."
+
+      - name: Configure SSH
+        env:
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
+          DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$HOME/.ssh"
+          key_file="$HOME/.ssh/deploy_key"
+          # Normalize Windows newlines without printing the key.
+          printf '%s\n' "$DROPLET_SSH_KEY" | tr -d '\r' > "$key_file"
+          chmod 600 "$key_file"
+          if ! ssh-keygen -y -P "" -f "$key_file" >/dev/null; then
+            echo "DROPLET_SSH_KEY is not a usable private key, or it has a passphrase." >&2
+            exit 1
+          fi
+          known_hosts="$HOME/.ssh/known_hosts"
+          if ! ssh-keyscan -T 15 -H "$DROPLET_HOST" > "$known_hosts"; then
+            echo "Could not read the droplet SSH host key." >&2
+            exit 1
+          fi
+          chmod 644 "$known_hosts"
+
+      - name: Deploy pushed commit
+        env:
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
+          DROPLET_USER: ${{ secrets.DROPLET_USER }}
+          DEPLOY_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Refusing deploy: github.sha is not a full commit id." >&2
+            exit 1
+          fi
+          echo "Deploying ${DEPLOY_SHA}"
+          ssh \
+            -i "$HOME/.ssh/deploy_key" \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            "${DROPLET_USER}@${DROPLET_HOST}" \
+            "DEPLOY_SHA='${DEPLOY_SHA}' bash -s" <<'REMOTE'
+          set -euo pipefail
+
+          app=/opt/plotline
+          cd "$app"
+
+          if [ ! -d "$app/.git" ]; then
+            echo "Refusing deploy: ${app} is not a git checkout." >&2
+            exit 1
+          fi
+          if [ ! -f "$app/.env.local" ]; then
+            echo "Refusing deploy: ${app}/.env.local is missing." >&2
+            exit 1
+          fi
+
+          env_backup="$(mktemp)"
+          cleanup() { rm -f "$env_backup"; }
+          trap cleanup EXIT
+          cp -a "$app/.env.local" "$env_backup"
+
+          git fetch --prune origin
+          if ! git cat-file -e "${DEPLOY_SHA}^{commit}" 2>/dev/null; then
+            git fetch origin "$DEPLOY_SHA"
+          fi
+          git checkout --force --detach "$DEPLOY_SHA"
+          git reset --hard "$DEPLOY_SHA"
+
+          if [ ! -f "$app/.env.local" ] || ! cmp -s "$app/.env.local" "$env_backup"; then
+            cp -a "$env_backup" "$app/.env.local"
+          fi
+          if [ ! -f "$app/.env.local" ]; then
+            echo "Refusing deploy: ${app}/.env.local was not preserved." >&2
+            exit 1
+          fi
+
+          set -a
+          # Load droplet env for migrate/build. Do not print values.
+          # shellcheck disable=SC1091
+          . "$app/.env.local"
+          set +a
+
+          if [ -z "${DATABASE_URL-}" ]; then
+            echo "Refusing deploy: DATABASE_URL is not set in ${app}/.env.local." >&2
+            exit 1
+          fi
+
+          unset NODE_ENV
+          npm ci --include=dev
+          NODE_ENV=production npm run build
+          if node -e "const pkg = require('./package.json'); process.exit(pkg.scripts && pkg.scripts.migrate ? 0 : 1)"; then
+            npm run migrate
+          fi
+
+          systemctl restart plotline.service
+          systemctl is-active --quiet plotline.service
+          echo "plotline.service is active at ${DEPLOY_SHA}"
+          REMOTE
