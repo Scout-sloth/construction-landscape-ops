@@ -10,11 +10,13 @@ import {
   ensureCampaignStages,
   isCampaignAdHocSendAllowed,
   isCampaignAudienceLocked,
+  isCampaignCommunicationsEditable,
   isCampaignCommunicationsLocked,
   isCampaignEndDateLocked,
   isCampaignIdentityLocked,
   statusForActiveStage,
 } from "@/lib/campaign-lifecycle";
+import { processDueScheduledCampaignEmails } from "@/lib/campaign-scheduled-send";
 import { resolveCampaignRecipients } from "@/lib/campaign-recipients";
 import { newId } from "@/lib/db";
 import { isEmailConfigured } from "@/lib/email";
@@ -68,6 +70,18 @@ function redirectCampaignStageError(campaignId: string, reason: string): never {
 
 function redirectCampaignSaveError(campaignId: string, reason: string): never {
   redirect(`/campaigns/${campaignId}?save=error&reason=${reason}`);
+}
+
+function redirectCampaignCommError(campaignId: string, reason: string): never {
+  redirect(`/campaigns/${campaignId}?comm=error&reason=${reason}`);
+}
+
+function communicationsEditBlockReason(
+  stages: Pick<CampaignStage, "stage_key" | "status">[],
+): string | null {
+  if (isCampaignCommunicationsEditable(stages)) return null;
+  if (isCampaignCommunicationsLocked(stages)) return "locked";
+  return "not_ready";
 }
 
 function redirectCampaignAdHoc(
@@ -313,6 +327,10 @@ export async function advanceCampaignStage(formData: FormData) {
     }));
   }
 
+  // Due sends run while In flight is active, then closeout if the end date
+  // has already passed. Completing Audience on a late campaign must not skip
+  // due scheduled delivery.
+  await processDueScheduledCampaignEmails();
   await applyCampaignDateTransitions();
   revalidateCampaign(campaignId);
 }
@@ -354,11 +372,8 @@ export async function addCampaignCommunication(formData: FormData) {
   if (!campaign) throw new Error("Campaign not found in this environment");
   await ensureCampaignStages(campaign.environment, campaign.id, campaign.status);
   const stages = await listStagesForCampaign(campaignId);
-  if (isCampaignCommunicationsLocked(stages)) {
-    throw new Error(
-      "Communications are locked after leaving In flight",
-    );
-  }
+  const blocked = communicationsEditBlockReason(stages);
+  if (blocked) redirectCampaignCommError(campaignId, blocked);
 
   const shared = sharedTables();
   const assets = await sql<Asset>(
@@ -417,11 +432,8 @@ export async function updateCampaignCommunication(formData: FormData) {
   if (!campaign) throw new Error("Campaign not found in this environment");
   await ensureCampaignStages(campaign.environment, campaign.id, campaign.status);
   const stages = await listStagesForCampaign(campaignId);
-  if (isCampaignCommunicationsLocked(stages)) {
-    throw new Error(
-      "Communications are locked after leaving In flight",
-    );
-  }
+  const blocked = communicationsEditBlockReason(stages);
+  if (blocked) redirectCampaignCommError(campaignId, blocked);
 
   const scheduledParsed = readFormDate(formData, "scheduled_on");
   if (scheduledParsed.error) {
@@ -456,11 +468,8 @@ export async function removeCampaignCommunication(formData: FormData) {
   if (!campaign) throw new Error("Campaign not found in this environment");
   await ensureCampaignStages(campaign.environment, campaign.id, campaign.status);
   const stages = await listStagesForCampaign(campaignId);
-  if (isCampaignCommunicationsLocked(stages)) {
-    throw new Error(
-      "Communications are locked after leaving In flight",
-    );
-  }
+  const blocked = communicationsEditBlockReason(stages);
+  if (blocked) redirectCampaignCommError(campaignId, blocked);
 
   await envSql((t) => ({
     text: `delete from ${t.campaign_communications}
