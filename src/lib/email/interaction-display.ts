@@ -1,6 +1,6 @@
 import { sql } from "@/lib/db";
 import { envSql } from "@/lib/repo";
-import type { ContactInteraction } from "@/lib/types";
+import type { ClientEmailReply, ContactInteraction } from "@/lib/types";
 
 export type EmailInteractionDisplay = {
   sender: string;
@@ -28,7 +28,7 @@ const MARKER_RE = /\s+\((id|reply)\s+([^)]+)\)\s*$/;
 export function parseEmailInteractionSummary(
   summary: string,
 ): ParsedEmailSummary | null {
-  const raw = summary.trim();
+  const raw = trimmed(summary);
   let kind: ParsedEmailSummary["kind"] | null = null;
   let rest = raw;
   if (raw.startsWith(SEND_PREFIX)) {
@@ -56,6 +56,56 @@ export function parseEmailInteractionSummary(
     subject: subject || "(no subject)",
     snippet,
   };
+}
+
+function trimmed(value: unknown): string {
+  if (typeof value === "string") return value.trim();
+  if (value == null) return "";
+  return String(value).trim();
+}
+
+function occurredMs(value: string | Date): number {
+  const ms = new Date(value).getTime();
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+/**
+ * Interaction history is read from contact_interactions. A stored client
+ * reply still belongs on that list when its history row was never written.
+ */
+export function historyWithClientReplies(
+  interactions: ContactInteraction[],
+  replies: ClientEmailReply[],
+): ContactInteraction[] {
+  const seen = new Set<string>();
+  for (const item of interactions) {
+    const parsed = parseEmailInteractionSummary(item.summary ?? "");
+    if (parsed?.kind === "reply" && parsed.markerId) {
+      seen.add(parsed.markerId);
+    }
+  }
+
+  const extras: ContactInteraction[] = [];
+  for (const reply of replies) {
+    if (!reply.id || seen.has(reply.id)) continue;
+    seen.add(reply.id);
+    const subject = trimmed(reply.subject) || "(no subject)";
+    extras.push({
+      id: `reply:${reply.id}`,
+      contact_id: reply.contact_id,
+      type: "email",
+      occurred_at: reply.occurred_at,
+      summary: `Email reply: ${subject} (reply ${reply.id})`,
+      created_by: reply.created_by || "system",
+      created_at: reply.created_at || reply.occurred_at,
+    });
+  }
+
+  return [...interactions, ...extras].sort((a, b) => {
+    const byOccurred = occurredMs(b.occurred_at) - occurredMs(a.occurred_at);
+    if (byOccurred !== 0) return byOccurred;
+    return occurredMs(b.created_at) - occurredMs(a.created_at);
+  });
 }
 
 function senderLabel(
@@ -93,12 +143,25 @@ function replySender(
 export async function describeEmailInteractions(
   interactions: ContactInteraction[],
 ): Promise<Map<string, EmailInteractionDisplay>> {
+  const displays = new Map<string, EmailInteractionDisplay>();
+  try {
+    return await buildEmailInteractionDisplays(interactions, displays);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "display_failed";
+    console.error("[crm] email interaction display failed:", message);
+    return displays;
+  }
+}
+
+async function buildEmailInteractionDisplays(
+  interactions: ContactInteraction[],
+  displays: Map<string, EmailInteractionDisplay>,
+): Promise<Map<string, EmailInteractionDisplay>> {
   const parsedRows = interactions.flatMap((item) => {
     if (item.type !== "email") return [];
-    const parsed = parseEmailInteractionSummary(item.summary);
+    const parsed = parseEmailInteractionSummary(item.summary ?? "");
     return parsed ? [{ item, parsed }] : [];
   });
-  const displays = new Map<string, EmailInteractionDisplay>();
   if (parsedRows.length === 0) return displays;
 
   const messageIds = [
@@ -212,8 +275,8 @@ export async function describeEmailInteractions(
         sender: reply
           ? replySender(reply.from_name, reply.contact_name, reply.from_email)
           : "Client",
-        subject: reply?.subject.trim() || parsed.subject,
-        body: reply?.body.trim() || parsed.snippet,
+        subject: trimmed(reply?.subject) || parsed.subject,
+        body: trimmed(reply?.body) || parsed.snippet,
       });
       continue;
     }
@@ -225,8 +288,8 @@ export async function describeEmailInteractions(
     const user = userById.get(createdBy);
     displays.set(item.id, {
       sender: senderLabel(user?.display_name, user?.username, createdBy),
-      subject: send?.subject.trim() || parsed.subject,
-      body: send?.body.trim() || parsed.snippet,
+      subject: trimmed(send?.subject) || parsed.subject,
+      body: trimmed(send?.body) || parsed.snippet,
     });
   }
 

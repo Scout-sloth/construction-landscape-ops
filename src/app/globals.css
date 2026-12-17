@@ -543,14 +543,39 @@ h2,
   padding-top: 0.85rem;
 }
 
+.interaction-email-line {
+  margin-top: 0.3rem;
+}
+
+.interaction-email-line > p {
+  display: inline;
+  margin: 0;
+}
+
 .interaction-message {
-  margin-top: 0.35rem;
+  display: inline;
+  margin-left: 0.65rem;
 }
 
 .interaction-message > summary {
+  display: inline;
   cursor: pointer;
   color: var(--stone);
   font-size: 0.88rem;
+}
+
+.interaction-message > summary::before {
+  content: "▸ ";
+}
+
+.interaction-message[open] > summary::before {
+  content: "▾ ";
+}
+
+.interaction-message-body {
+  display: block;
+  margin: 0.2rem 0 0;
+  white-space: pre-wrap;
 }
 
 .reply-list {
