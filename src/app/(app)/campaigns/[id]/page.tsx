@@ -19,6 +19,7 @@ import { PageHeader } from "@/components/page-header";
 import {
   isCampaignAdHocSendAllowed,
   isCampaignAudienceLocked,
+  isCampaignCommunicationsEditable,
   isCampaignCommunicationsLocked,
   isCampaignEndDateLocked,
   isCampaignIdentityLocked,
@@ -62,6 +63,19 @@ function stageErrorMessage(reason: string | undefined): string | null {
       return "Closeout & monitoring stays open for response monitoring.";
     default:
       return null;
+  }
+}
+
+function commErrorMessage(reason: string | undefined): string | null {
+  switch (reason) {
+    case "not_ready":
+      return "Scheduled communications can be attached after Define is complete, while Audience & communications is active.";
+    case "locked":
+      return "Communications are locked after leaving In flight.";
+    default:
+      return reason
+        ? "Could not update the scheduled communication. Refresh and try again."
+        : null;
   }
 }
 
@@ -331,6 +345,7 @@ export default function CampaignDetailPage({
   searchParams: Promise<{
     stage?: string;
     save?: string;
+    comm?: string;
     adhoc?: string;
     reply?: string;
     reason?: string;
@@ -351,6 +366,7 @@ async function CampaignDetail({
   searchParams: Promise<{
     stage?: string;
     save?: string;
+    comm?: string;
     adhoc?: string;
     reply?: string;
     reason?: string;
@@ -381,8 +397,7 @@ async function CampaignDetail({
   const communicationsLocked = isCampaignCommunicationsLocked(stages);
   const endLocked = isCampaignEndDateLocked(stages);
   const activeKey = stages.find((s) => s.status === "active")?.stage_key;
-  const communicationsEditable =
-    activeKey === "audience" || activeKey === "in_flight";
+  const communicationsEditable = isCampaignCommunicationsEditable(stages);
   const adHocAllowed = isCampaignAdHocSendAllowed(stages);
   const emailReady = isEmailConfigured();
   const groupsArePlaceholder =
@@ -408,9 +423,11 @@ async function CampaignDetail({
     query.stage === "error" ? stageErrorMessage(query.reason) : null;
   const saveError =
     query.save === "error" ? saveErrorMessage(query.reason) : null;
+  const commError =
+    query.comm === "error" ? commErrorMessage(query.reason) : null;
   const adhocNotice = adHocMessage(query.adhoc, query.reason);
   const replyNotice = replyMessage(query.reply, query.reason);
-  const bannerError = saveError || stageError;
+  const bannerError = saveError || stageError || commError;
 
   return (
     <div className="stack">
@@ -700,7 +717,7 @@ async function CampaignDetail({
                       <span className="muted">
                         {formatDate(item.scheduled_on) || "Unscheduled"}
                       </span>
-                    ) : (
+                    ) : communicationsEditable ? (
                       <form
                         action={updateCampaignCommunication}
                         className="row wrap"
@@ -720,6 +737,10 @@ async function CampaignDetail({
                           Save
                         </button>
                       </form>
+                    ) : (
+                      <span className="muted">
+                        {formatDate(item.scheduled_on) || "Unscheduled"}
+                      </span>
                     )}
                   </td>
                   <td>
@@ -750,15 +771,17 @@ async function CampaignDetail({
                   </td>
                   {communicationsLocked ? null : (
                     <td>
-                      <form action={removeCampaignCommunication} autoComplete="off">
-                        <input type="hidden" name="id" value={item.id} />
-                        <input type="hidden" name="campaign_id" value={campaign.id} />
-                        <ConfirmSubmitButton
-                          label="Remove"
-                          confirmMessage={`Remove “${item.name || "this communication"}” from the campaign?`}
-                          className="btn btn-ghost"
-                        />
-                      </form>
+                      {communicationsEditable ? (
+                        <form action={removeCampaignCommunication} autoComplete="off">
+                          <input type="hidden" name="id" value={item.id} />
+                          <input type="hidden" name="campaign_id" value={campaign.id} />
+                          <ConfirmSubmitButton
+                            label="Remove"
+                            confirmMessage={`Remove “${item.name || "this communication"}” from the campaign?`}
+                            className="btn btn-ghost"
+                          />
+                        </form>
+                      ) : null}
                     </td>
                   )}
                 </tr>
@@ -795,7 +818,13 @@ async function CampaignDetail({
               <div className="form-grid">
                 <div className="field" style={{ gridColumn: "1 / -1" }}>
                   <label htmlFor="asset_id">Email asset</label>
-                  <select id="asset_id" name="asset_id" required autoComplete="off">
+                  <select
+                    id="asset_id"
+                    name="asset_id"
+                    required
+                    autoComplete="off"
+                    disabled={!communicationsEditable}
+                  >
                     <option value="">Select an asset…</option>
                     {emailAssets.map((asset) => (
                       <option key={asset.id} value={asset.id}>
@@ -812,6 +841,7 @@ async function CampaignDetail({
                     name="scheduled_on"
                     type="date"
                     autoComplete="off"
+                    disabled={!communicationsEditable}
                   />
                 </div>
               </div>

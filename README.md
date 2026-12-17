@@ -62,7 +62,7 @@ Open [http://localhost:3000](http://localhost:3000). Sign in with local demo use
 
 ### Scheduled campaign emails (local MVP)
 
-When a campaign is **In flight**, scheduled email rows with `scheduled_on` on or before today’s Pacific date are processed automatically when you open **Campaigns** list or a campaign detail page (same maintenance pass as end-date closeout). Placeholder recipient groups record **Blocked (placeholder audience)** with an explicit result message — not a silent no-op. When groups resolve to CRM emails and Resend is configured, delivery uses the existing Resend adapter.
+Scheduled communications can be attached after Define is complete, during **Audience & communications** and **In flight**. When a campaign is **In flight**, scheduled email rows with `scheduled_on` on or before today’s Pacific date are processed automatically when you open **Campaigns** list or a campaign detail page. End-date closeout runs after that last Pacific day, so the end date itself stays In flight. Placeholder recipient groups record **Blocked (placeholder audience)** with an explicit result message — not a silent no-op. When groups resolve to CRM emails and Resend is configured, delivery uses the existing Resend adapter.
 
 Optional cron-friendly nudge while `npm run dev` is running (requires a signed-in session cookie):
 

@@ -233,6 +233,15 @@ h2,
   box-shadow: 0 8px 20px rgba(13, 34, 25, 0.2);
 }
 
+.btn:disabled,
+.btn:disabled:hover {
+  cursor: not-allowed;
+  opacity: 0.45;
+  transform: none;
+  box-shadow: none;
+  background: var(--pine);
+}
+
 .btn-secondary {
   background: transparent;
   color: var(--pine);
