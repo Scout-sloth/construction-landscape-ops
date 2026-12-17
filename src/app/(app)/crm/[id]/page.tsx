@@ -12,7 +12,10 @@ import { sendContactEmail } from "@/actions/email";
 import { PageHeader } from "@/components/page-header";
 import { isEmailConfigured } from "@/lib/email";
 import { listClientEmailRepliesForContact } from "@/lib/email/client-mail";
-import { describeEmailInteractions } from "@/lib/email/interaction-display";
+import {
+  describeEmailInteractions,
+  historyWithClientReplies,
+} from "@/lib/email/interaction-display";
 import {
   getContact,
   listFollowUpsForContact,
@@ -95,7 +98,17 @@ async function ContactDetail({
     const message = error instanceof Error ? error.message : "query_failed";
     console.error("[crm] client email replies unavailable:", message);
   }
-  const emailDisplays = await describeEmailInteractions(interactions);
+  const history = historyWithClientReplies(interactions, emailReplies);
+  let emailDisplays = new Map<
+    string,
+    { sender: string; subject: string; body: string }
+  >();
+  try {
+    emailDisplays = await describeEmailInteractions(history);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "display_failed";
+    console.error("[crm] email interaction display unavailable:", message);
+  }
   const defaultOccurredAt = localDateTimeInputValue();
   const emailConfigured = isEmailConfigured();
   const statusMessage = emailStatusMessage(email, reason);
@@ -446,11 +459,11 @@ async function ContactDetail({
             </button>
           </div>
         </form>
-        {interactions.length === 0 ? (
+        {history.length === 0 ? (
           <p className="muted">No interactions logged yet.</p>
         ) : (
           <ul style={{ margin: 0, paddingLeft: "1.1rem" }}>
-            {interactions.map((item) => {
+            {history.map((item) => {
               const emailDisplay = emailDisplays.get(item.id);
               return (
                 <li key={item.id} style={{ marginBottom: "0.75rem" }}>
@@ -460,7 +473,7 @@ async function ContactDetail({
                   </strong>{" "}
                   <span className="badge badge-muted">{formatDateTime(item.occurred_at)}</span>
                   {emailDisplay ? (
-                    <div style={{ margin: "0.3rem 0 0" }}>
+                    <div className="interaction-email-line">
                       <p style={{ margin: 0 }}>
                         <strong>{emailDisplay.sender}</strong>
                         <span className="muted"> · </span>
@@ -469,12 +482,7 @@ async function ContactDetail({
                       {emailDisplay.body ? (
                         <details className="interaction-message">
                           <summary>Message</summary>
-                          <p
-                            style={{
-                              margin: "0.4rem 0 0",
-                              whiteSpace: "pre-wrap",
-                            }}
-                          >
+                          <p className="interaction-message-body">
                             {emailDisplay.body}
                           </p>
                         </details>

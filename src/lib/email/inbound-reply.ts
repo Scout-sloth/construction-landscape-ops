@@ -129,6 +129,53 @@ export async function upsertContactByEmail(
   return { contact: created[0], created: true };
 }
 
+function escapeLikePattern(value: string): string {
+  return value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
+}
+
+async function ensureCampaignReplyInteraction(
+  reply: {
+    id: string;
+    contact_id: string | null;
+    subject: string;
+    body: string;
+    created_by: string;
+    occurred_at: string;
+  },
+  environment?: AppEnvironment,
+) {
+  if (!reply.contact_id) return;
+  const marker = `(reply ${reply.id})`;
+  const existing = await envSql<{ id: string }>(
+    (t) => ({
+      text: `select id from ${t.contact_interactions}
+             where contact_id = $1
+               and type = 'email'
+               and summary like $2 escape '\\'
+             limit 1`,
+      params: [reply.contact_id, `%${escapeLikePattern(marker)}`],
+    }),
+    environment,
+  );
+  if (existing[0]) return;
+  const occurredValue = reply.occurred_at as string | Date;
+  const occurredAt =
+    occurredValue instanceof Date
+      ? occurredValue.toISOString()
+      : String(occurredValue);
+  await logReplyInteraction(
+    {
+      contactId: reply.contact_id,
+      subject: reply.subject ?? "",
+      body: reply.body ?? "",
+      replyId: reply.id,
+      createdBy: reply.created_by || "system",
+      occurredAt,
+    },
+    environment,
+  );
+}
+
 async function logReplyInteraction(
   input: {
     contactId: string;
@@ -204,6 +251,7 @@ export async function recordCampaignCommunicationReply(
           )
         : [];
       if (contactRows[0]) {
+        await ensureCampaignReplyInteraction(prior[0], environment);
         return {
           ok: true,
           reply: prior[0],
@@ -301,6 +349,7 @@ export async function recordCampaignCommunicationReply(
         environment,
       );
       if (raced[0]) {
+        await ensureCampaignReplyInteraction(raced[0], environment);
         return {
           ok: true,
           reply: raced[0],
@@ -315,14 +364,14 @@ export async function recordCampaignCommunicationReply(
     return { ok: false, error: "insert_failed" };
   }
 
-  await logReplyInteraction(
+  await ensureCampaignReplyInteraction(
     {
-      contactId: upsert.contact.id,
+      id: replyId,
+      contact_id: upsert.contact.id,
       subject,
       body,
-      replyId,
-      createdBy,
-      occurredAt,
+      created_by: createdBy,
+      occurred_at: occurredAt,
     },
     environment,
   );

@@ -132,6 +132,30 @@ export async function listClientEmailRepliesForContact(
   );
 }
 
+function escapeLikePattern(value: string): string {
+  return value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
+}
+
+async function replyInteractionExists(
+  contactId: string,
+  replyId: string,
+  environment?: AppEnvironment,
+): Promise<boolean> {
+  const marker = `(reply ${replyId})`;
+  const rows = await envSql<{ id: string }>(
+    (t) => ({
+      text: `select id from ${t.contact_interactions}
+             where contact_id = $1
+               and type = 'email'
+               and summary like $2 escape '\\'
+             limit 1`,
+      params: [contactId, `%${escapeLikePattern(marker)}`],
+    }),
+    environment,
+  );
+  return Boolean(rows[0]);
+}
+
 async function logReplyInteraction(
   input: {
     contactId: string;
@@ -207,6 +231,7 @@ export async function recordClientEmailReply(
           )
         : [];
       if (contactRows[0]) {
+        await ensureReplyInteractions(prior[0], environment);
         return {
           ok: true,
           reply: prior[0],
@@ -287,6 +312,7 @@ export async function recordClientEmailReply(
         environment,
       );
       if (raced[0]) {
+        await ensureReplyInteractions(raced[0], environment);
         return {
           ok: true,
           reply: raced[0],
@@ -301,31 +327,18 @@ export async function recordClientEmailReply(
     return { ok: false, error: "insert_failed" };
   }
 
-  await logReplyInteraction(
+  await ensureReplyInteractions(
     {
-      contactId: send.contact_id,
+      id: replyId,
+      contact_id: send.contact_id,
+      replier_contact_id: upsert.contact.id,
       subject,
       body,
-      replyId,
-      createdBy,
-      occurredAt,
+      created_by: createdBy,
+      occurred_at: occurredAt,
     },
     environment,
   );
-
-  if (upsert.contact.id !== send.contact_id) {
-    await logReplyInteraction(
-      {
-        contactId: upsert.contact.id,
-        subject,
-        body,
-        replyId,
-        createdBy,
-        occurredAt,
-      },
-      environment,
-    );
-  }
 
   const reply: ClientEmailReply = {
     id: replyId,
@@ -353,6 +366,48 @@ export async function recordClientEmailReply(
     created: upsert.created,
     duplicate: false,
   };
+}
+
+async function ensureReplyInteractions(
+  reply: {
+    id: string;
+    contact_id: string;
+    replier_contact_id: string | null;
+    subject: string;
+    body: string;
+    created_by: string;
+    occurred_at: string;
+  },
+  environment?: AppEnvironment,
+) {
+  const contactIds = [reply.contact_id];
+  if (
+    reply.replier_contact_id &&
+    reply.replier_contact_id !== reply.contact_id
+  ) {
+    contactIds.push(reply.replier_contact_id);
+  }
+  const occurredValue = reply.occurred_at as string | Date;
+  const occurredAt =
+    occurredValue instanceof Date
+      ? occurredValue.toISOString()
+      : String(occurredValue);
+  for (const contactId of contactIds) {
+    if (await replyInteractionExists(contactId, reply.id, environment)) {
+      continue;
+    }
+    await logReplyInteraction(
+      {
+        contactId,
+        subject: reply.subject ?? "",
+        body: reply.body ?? "",
+        replyId: reply.id,
+        createdBy: reply.created_by || "system",
+        occurredAt,
+      },
+      environment,
+    );
+  }
 }
 
 export { parseFromHeader };
