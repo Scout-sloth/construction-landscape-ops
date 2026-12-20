@@ -35,6 +35,61 @@ export function isCampaignAudienceLocked(
 }
 
 /**
+ * Scheduled communications and recipient groups belong to Audience &
+ * communications and later stages. Define (high-level details) hides them.
+ *
+ * Current rows use stage_key define / audience / in_flight / closeout.
+ * If an older row is active under a different key, sort_order 1 stays
+ * hidden and later stages stay visible.
+ */
+export function hasReachedCampaignAudienceStage(
+  stages: Pick<CampaignStage, "stage_key" | "status" | "sort_order">[],
+): boolean {
+  const define = stages.find((s) => s.stage_key === "define");
+  if (define?.status === "active") return false;
+
+  const active = stages.find((s) => s.status === "active");
+  if (active?.stage_key === "define") return false;
+
+  if (
+    active?.stage_key === "audience" ||
+    active?.stage_key === "in_flight" ||
+    active?.stage_key === "closeout"
+  ) {
+    return true;
+  }
+
+  const audience = stages.find((s) => s.stage_key === "audience");
+  if (audience?.status === "active" || audience?.status === "done") {
+    return true;
+  }
+
+  if (!active) return false;
+  return Number(active.sort_order) >= 2;
+}
+
+/**
+ * Attach or remove recipient groups only while Audience & communications
+ * is the active stage. Define is too early; later stages are locked.
+ */
+export function isCampaignAudienceEditable(
+  stages: Pick<CampaignStage, "stage_key" | "status" | "sort_order">[],
+): boolean {
+  if (isCampaignAudienceLocked(stages)) return false;
+  const active = stages.find((s) => s.status === "active");
+  if (!active) return false;
+  if (active.stage_key === "audience") return true;
+  if (
+    active.stage_key === "define" ||
+    active.stage_key === "in_flight" ||
+    active.stage_key === "closeout"
+  ) {
+    return false;
+  }
+  return Number(active.sort_order) === 2;
+}
+
+/**
  * Communications can be attached/edited during Audience & communications
  * and In flight. Locked once In flight is left (Closeout).
  */
