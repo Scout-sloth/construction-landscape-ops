@@ -36,6 +36,32 @@ export type ResendInboundData = {
   message_id?: string;
 };
 
+function htmlToPlainText(html: string): string {
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|tr|li|h[1-6])>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
+function firstNonEmpty(...values: Array<string | undefined>): string {
+  for (const value of values) {
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  return "";
+}
+
 export type ResendInboundEvent = {
   type?: string;
   created_at?: string;
@@ -49,6 +75,7 @@ export type ResendInboundEvent = {
   subject?: string;
   text?: string;
   body?: string;
+  html?: string;
   email_id?: string;
   message_id?: string;
   to?: string[] | string;
@@ -147,10 +174,10 @@ async function fetchReceivedEmailBody(emailId: string): Promise<{
     }
 
     const text =
-      (typeof data.text === "string" && data.text) ||
-      (typeof data.html === "string"
-        ? data.html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+      (typeof data.text === "string" && data.text.trim()
+        ? data.text
         : "") ||
+      (typeof data.html === "string" ? htmlToPlainText(data.html) : "") ||
       "";
     const to = Array.isArray(data.to)
       ? data.to.map(String)
@@ -217,7 +244,17 @@ export async function ingestResendInboundEvent(
   ).trim();
 
   let fetched: Awaited<ReturnType<typeof fetchReceivedEmailBody>> = null;
-  if (emailId && !(data.text || data.body || payload.text || payload.body)) {
+  if (
+    emailId &&
+    !(
+      data.text ||
+      data.body ||
+      data.html ||
+      payload.text ||
+      payload.body ||
+      payload.html
+    )
+  ) {
     fetched = await fetchReceivedEmailBody(emailId);
   }
 
@@ -277,14 +314,15 @@ export async function ingestResendInboundEvent(
     fetched?.subject ||
     ""
   ).trim();
-  const body = (
-    data.text ||
-    data.body ||
-    payload.text ||
-    payload.body ||
-    fetched?.text ||
-    ""
-  ).trim();
+  const plainBody = firstNonEmpty(
+    data.text,
+    data.body,
+    payload.text,
+    payload.body,
+    fetched?.text,
+  );
+  const htmlBody = firstNonEmpty(data.html, payload.html);
+  const body = (plainBody || (htmlBody ? htmlToPlainText(htmlBody) : "")).trim();
 
   const occurredAt =
     data.created_at ||

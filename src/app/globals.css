@@ -557,33 +557,13 @@ h2,
 }
 
 .interaction-email-line > p {
-  display: inline;
+  display: block;
   margin: 0;
 }
 
-.interaction-message {
-  display: inline;
-  margin-left: 0.65rem;
-}
-
-.interaction-message > summary {
-  display: inline;
-  cursor: pointer;
-  color: var(--stone);
-  font-size: 0.88rem;
-}
-
-.interaction-message > summary::before {
-  content: "▸ ";
-}
-
-.interaction-message[open] > summary::before {
-  content: "▾ ";
-}
-
-.interaction-message-body {
+.interaction-email-body {
   display: block;
-  margin: 0.2rem 0 0;
+  margin: 0.25rem 0 0;
   white-space: pre-wrap;
 }
 

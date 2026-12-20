@@ -124,7 +124,13 @@ export async function listClientEmailRepliesForContact(
              from ${t.contact_email_replies} r
              join ${t.contact_email_sends} s on s.id = r.send_id
              left join ${t.contacts} rc on rc.id = r.replier_contact_id
+             left join ${t.contacts} page_contact on page_contact.id = $1
              where r.contact_id = $1
+                or r.replier_contact_id = $1
+                or (
+                  trim(page_contact.email) <> ''
+                  and lower(trim(r.from_email)) = lower(trim(page_contact.email))
+                )
              order by r.occurred_at desc, r.created_at desc`,
       params: [contactId],
     }),
@@ -168,9 +174,9 @@ async function logReplyInteraction(
   environment?: AppEnvironment,
 ) {
   const head = input.subject.trim() || "(no subject)";
-  const snippet = input.body.replace(/\s+/g, " ").trim().slice(0, 140);
-  const summary = snippet
-    ? `Email reply: ${head} — ${snippet} (reply ${input.replyId})`
+  const fullBody = input.body.replace(/\s+/g, " ").trim();
+  const summary = fullBody
+    ? `Email reply: ${head} — ${fullBody} (reply ${input.replyId})`
     : `Email reply: ${head} (reply ${input.replyId})`;
 
   await envSql(

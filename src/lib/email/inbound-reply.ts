@@ -188,9 +188,9 @@ async function logReplyInteraction(
   environment?: AppEnvironment,
 ) {
   const head = input.subject.trim() || "(no subject)";
-  const snippet = input.body.replace(/\s+/g, " ").trim().slice(0, 140);
-  const summary = snippet
-    ? `Campaign reply: ${head} — ${snippet} (reply ${input.replyId})`
+  const fullBody = input.body.replace(/\s+/g, " ").trim();
+  const summary = fullBody
+    ? `Campaign reply: ${head} — ${fullBody} (reply ${input.replyId})`
     : `Campaign reply: ${head} (reply ${input.replyId})`;
 
   await envSql(
@@ -413,4 +413,30 @@ export function parseFromHeader(raw: string): { email: string; name: string } {
     };
   }
   return { email: value, name: "" };
+}
+
+/** Campaign replies that belong on this client's Email replies panel. */
+export async function listCampaignRepliesForContact(
+  contactId: string,
+  environment?: AppEnvironment,
+): Promise<CampaignCommunicationReply[]> {
+  return envSql<CampaignCommunicationReply>(
+    (t) => ({
+      text: `select r.*,
+                    c.name as contact_name,
+                    camp.name as campaign_name
+             from ${t.campaign_communication_replies} r
+             left join ${t.contacts} c on c.id = r.contact_id
+             left join ${t.campaigns} camp on camp.id = r.campaign_id
+             left join ${t.contacts} page_contact on page_contact.id = $1
+             where r.contact_id = $1
+                or (
+                  trim(page_contact.email) <> ''
+                  and lower(trim(r.from_email)) = lower(trim(page_contact.email))
+                )
+             order by r.occurred_at desc, r.created_at desc`,
+      params: [contactId],
+    }),
+    environment,
+  );
 }
