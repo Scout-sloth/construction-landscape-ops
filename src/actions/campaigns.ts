@@ -9,6 +9,7 @@ import {
   applyCampaignDateTransitions,
   ensureCampaignStages,
   isCampaignAdHocSendAllowed,
+  isCampaignAudienceEditable,
   isCampaignAudienceLocked,
   isCampaignCommunicationsEditable,
   isCampaignCommunicationsLocked,
@@ -485,48 +486,6 @@ export async function removeCampaignCommunication(formData: FormData) {
   revalidateCampaign(campaignId);
 }
 
-/** Placeholder recipient group — not sourced from CRM or any live list. */
-export async function addCampaignRecipientGroup(formData: FormData) {
-  await requireViewer();
-  const campaignId = str(formData, "campaign_id");
-  if (!campaignId) throw new Error("Campaign is required");
-
-  await applyCampaignDateTransitions();
-  const campaign = await getCampaignRow(campaignId);
-  if (!campaign) throw new Error("Campaign not found in this environment");
-  await ensureCampaignStages(campaign.environment, campaign.id, campaign.status);
-  const stages = await listStagesForCampaign(campaignId);
-  if (isCampaignAudienceLocked(stages)) {
-    throw new Error(
-      "Recipient groups are locked after leaving Audience & communications",
-    );
-  }
-
-  const name = str(formData, "name") || "Untitled group";
-  const description = str(formData, "description");
-
-  const sortRows = await envSql<{ next: string }>((t) => ({
-    text: `select coalesce(max(sort_order), 0) + 1 as next
-           from ${t.campaign_recipient_groups}
-           where campaign_id = $1`,
-    params: [campaignId],
-  }));
-
-  await envSql((t) => ({
-    text: `insert into ${t.campaign_recipient_groups}
-      (id, campaign_id, name, description, source_kind, sort_order)
-     values ($1, $2, $3, $4, 'placeholder', $5)`,
-    params: [newId(), campaignId, name, description, Number(sortRows[0]?.next ?? 1)],
-  }));
-
-  await envSql((t) => ({
-    text: `update ${t.campaigns} set updated_at = now() where id = $1`,
-    params: [campaignId],
-  }));
-
-  revalidateCampaign(campaignId);
-}
-
 export async function addCampaignSavedAudience(formData: FormData) {
   await requireViewer();
   const campaignId = str(formData, "campaign_id");
@@ -540,9 +499,11 @@ export async function addCampaignSavedAudience(formData: FormData) {
   if (!campaign) throw new Error("Campaign not found in this environment");
   await ensureCampaignStages(campaign.environment, campaign.id, campaign.status);
   const stages = await listStagesForCampaign(campaignId);
-  if (isCampaignAudienceLocked(stages)) {
+  if (!isCampaignAudienceEditable(stages)) {
     throw new Error(
-      "Recipient groups are locked after leaving Audience & communications",
+      isCampaignAudienceLocked(stages)
+        ? "Recipient groups are locked after leaving Audience & communications"
+        : "Recipient groups can be attached during Audience & communications",
     );
   }
 
@@ -597,9 +558,11 @@ export async function removeCampaignRecipientGroup(formData: FormData) {
   if (!campaign) throw new Error("Campaign not found in this environment");
   await ensureCampaignStages(campaign.environment, campaign.id, campaign.status);
   const stages = await listStagesForCampaign(campaignId);
-  if (isCampaignAudienceLocked(stages)) {
+  if (!isCampaignAudienceEditable(stages)) {
     throw new Error(
-      "Recipient groups are locked after leaving Audience & communications",
+      isCampaignAudienceLocked(stages)
+        ? "Recipient groups are locked after leaving Audience & communications"
+        : "Recipient groups can be changed during Audience & communications",
     );
   }
 

@@ -4,7 +4,6 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import {
   addCampaignCommunication,
-  addCampaignRecipientGroup,
   addCampaignSavedAudience,
   advanceCampaignStage,
   deleteCampaign,
@@ -18,7 +17,9 @@ import {
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { PageHeader } from "@/components/page-header";
 import {
+  hasReachedCampaignAudienceStage,
   isCampaignAdHocSendAllowed,
+  isCampaignAudienceEditable,
   isCampaignAudienceLocked,
   isCampaignCommunicationsEditable,
   isCampaignCommunicationsLocked,
@@ -403,6 +404,8 @@ async function CampaignDetail({
   const communicationsLocked = isCampaignCommunicationsLocked(stages);
   const endLocked = isCampaignEndDateLocked(stages);
   const activeKey = stages.find((s) => s.status === "active")?.stage_key;
+  const audienceCommunicationsVisible = hasReachedCampaignAudienceStage(stages);
+  const audienceEditable = isCampaignAudienceEditable(stages);
   const communicationsEditable = isCampaignCommunicationsEditable(stages);
   const adHocAllowed = isCampaignAdHocSendAllowed(stages);
   const emailReady = isEmailConfigured();
@@ -648,6 +651,7 @@ async function CampaignDetail({
         </div>
       </section>
 
+      {audienceCommunicationsVisible ? (
       <section className="panel animate-rise stagger-1" style={{ padding: "1.25rem" }}>
         <div className="row space-between wrap" style={{ marginBottom: "0.75rem", gap: "0.75rem" }}>
           <div>
@@ -664,7 +668,7 @@ async function CampaignDetail({
                   ? activeKey === "in_flight"
                     ? " Add or adjust while In flight is active."
                     : " Edit while Audience & communications is active."
-                  : " Advance to Audience & communications to edit."}
+                  : " Attach and edit while Audience & communications is active."}
             </p>
           </div>
           <span className="badge">
@@ -887,6 +891,7 @@ async function CampaignDetail({
           </form>
         )}
       </section>
+      ) : null}
 
       {adHocAllowed ? (
         <section className="panel animate-rise stagger-2" style={{ padding: "1.25rem" }}>
@@ -1055,6 +1060,7 @@ async function CampaignDetail({
         </section>
       ) : null}
 
+      {audienceCommunicationsVisible ? (
       <section className="panel animate-rise stagger-2" style={{ padding: "1.25rem" }}>
         <div className="row space-between wrap" style={{ marginBottom: "0.75rem", gap: "0.75rem" }}>
           <div>
@@ -1064,7 +1070,7 @@ async function CampaignDetail({
             <p className="muted" style={{ margin: "0.35rem 0 0" }}>
               {audienceLocked
                 ? "Locked after leaving Audience & communications."
-                : "Attach saved audiences from Assets or add a placeholder group for planning only."}
+                : "Attach saved audiences from Assets."}
             </p>
           </div>
           {audienceLocked ? (
@@ -1140,7 +1146,6 @@ async function CampaignDetail({
         )}
 
         {audienceLocked ? null : (
-          <>
           <form
             action={addCampaignSavedAudience}
             className="stack"
@@ -1149,7 +1154,6 @@ async function CampaignDetail({
               borderRadius: 14,
               border: "1px solid var(--line)",
               background: "rgba(22, 53, 40, 0.04)",
-              marginBottom: "1rem",
             }}
             autoComplete="off"
           >
@@ -1173,7 +1177,7 @@ async function CampaignDetail({
                     name="audience_id"
                     required
                     defaultValue=""
-                    disabled={activeKey !== "audience"}
+                    disabled={!audienceEditable}
                   >
                     <option value="" disabled>
                       Select audience
@@ -1191,66 +1195,16 @@ async function CampaignDetail({
                 <button
                   className="btn"
                   type="submit"
-                  disabled={activeKey !== "audience"}
+                  disabled={!audienceEditable}
                 >
                   Attach audience
                 </button>
               </div>
             )}
           </form>
-          <form
-            action={addCampaignRecipientGroup}
-            className="stack"
-            style={{
-              padding: "1rem",
-              borderRadius: 14,
-              border: "1px dashed var(--line)",
-              background: "rgba(196, 123, 45, 0.06)",
-            }}
-            autoComplete="off"
-          >
-            <input type="hidden" name="campaign_id" value={campaign.id} />
-            <h3 style={{ margin: 0, fontSize: "1rem" }}>Add placeholder group</h3>
-            <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
-              Name the intended audience for planning. No contacts are attached.
-            </p>
-            <div className="form-grid">
-              <div className="field">
-                <label htmlFor="group_name">Group name</label>
-                <input
-                  id="group_name"
-                  name="name"
-                  required
-                  placeholder="e.g. Past landscaping clients"
-                  autoComplete="off"
-                  disabled={activeKey !== "audience"}
-                />
-              </div>
-              <div className="field" style={{ gridColumn: "1 / -1" }}>
-                <label htmlFor="group_description">Description</label>
-                <textarea
-                  id="group_description"
-                  name="description"
-                  rows={2}
-                  placeholder="Who this group will represent once sourcing exists"
-                  autoComplete="off"
-                  disabled={activeKey !== "audience"}
-                />
-              </div>
-            </div>
-            <div>
-              <button
-                className="btn btn-secondary"
-                type="submit"
-                disabled={activeKey !== "audience"}
-              >
-                Add placeholder group
-              </button>
-            </div>
-          </form>
-          </>
         )}
       </section>
+      ) : null}
 
       {activeKey === "in_flight" || activeKey === "closeout" ? (
         <section className="panel animate-rise stagger-2" style={{ padding: "1.25rem" }}>
@@ -1293,7 +1247,7 @@ async function CampaignDetail({
         </h2>
         <p className="muted" style={{ marginTop: 0 }}>
           Permanently removes this campaign, its stages, planned communications, and
-          placeholder recipient groups.
+          recipient groups.
         </p>
         <form action={deleteCampaign} autoComplete="off">
           <input type="hidden" name="id" value={campaign.id} />

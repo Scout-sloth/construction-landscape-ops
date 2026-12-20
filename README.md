@@ -12,7 +12,7 @@ Admin workspace for construction and landscaping operations: CRM pipeline, reusa
 
 - **CRM** — contacts, pipeline stages, follow-ups, convert to project
 - **Projects** — construction & landscaping stage templates, advance to completion
-- **Campaigns** — timed advertising campaigns with asset-based email communications and placeholder recipient groups; due scheduled emails attempt send (or record a clear block) when In flight and the Pacific calendar date is reached
+- **Campaigns** — timed advertising campaigns with asset-based email communications and saved audience recipient groups; due scheduled emails attempt send (or record a clear block) when In flight and the Pacific calendar date is reached
 - **Assets** — shared reusable email/SMS/flyer (and custom) content library
 - **Exports** — CSV download for clients (+ interactions) and projects (session environment only)
 - **Integrations** — Resend email (env-configured), SMS/SharePoint stubs
@@ -62,7 +62,7 @@ Open [http://localhost:3000](http://localhost:3000). Sign in with local demo use
 
 ### Scheduled campaign emails (local MVP)
 
-Scheduled communications can be attached after Define is complete, during **Audience & communications** and **In flight**. When a campaign is **In flight**, scheduled email rows with `scheduled_on` on or before today’s Pacific date are processed automatically when you open **Campaigns** list or a campaign detail page. End-date closeout runs after that last Pacific day, so the end date itself stays In flight. Placeholder recipient groups record **Blocked (placeholder audience)** with an explicit result message — not a silent no-op. When groups resolve to CRM emails and Resend is configured, delivery uses the existing Resend adapter.
+Scheduled communications and recipient groups appear once Define is complete, during **Audience & communications** and later stages. Scheduled communications can be attached during **Audience & communications** and **In flight**. When a campaign is **In flight**, scheduled email rows with `scheduled_on` on or before today’s Pacific date are processed automatically when you open **Campaigns** list or a campaign detail page. End-date closeout runs after that last Pacific day, so the end date itself stays In flight. Placeholder recipient groups record **Blocked (placeholder audience)** with an explicit result message — not a silent no-op. When groups resolve to CRM emails and Resend is configured, delivery uses the existing Resend adapter.
 
 Optional cron-friendly nudge while `npm run dev` is running (requires a signed-in session cookie):
 
