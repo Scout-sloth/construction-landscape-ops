@@ -1,6 +1,10 @@
 import { sql } from "@/lib/db";
 import { envSql } from "@/lib/repo";
-import type { ClientEmailReply, ContactInteraction } from "@/lib/types";
+import type {
+  CampaignCommunicationReply,
+  ClientEmailReply,
+  ContactInteraction,
+} from "@/lib/types";
 
 export type EmailInteractionDisplay = {
   sender: string;
@@ -69,13 +73,25 @@ function occurredMs(value: string | Date): number {
   return Number.isNaN(ms) ? 0 : ms;
 }
 
+type HistoryReply = {
+  id: string;
+  contact_id: string | null;
+  subject: string;
+  body?: string;
+  occurred_at: string;
+  created_by: string;
+  created_at: string;
+  summaryPrefix: "Email reply:" | "Campaign reply:";
+};
+
 /**
- * Interaction history is read from contact_interactions. A stored client
+ * Interaction history is read from contact_interactions. A stored inbound
  * reply still belongs on that list when its history row was never written.
  */
 export function historyWithClientReplies(
   interactions: ContactInteraction[],
   replies: ClientEmailReply[],
+  campaignReplies: CampaignCommunicationReply[] = [],
 ): ContactInteraction[] {
   const seen = new Set<string>();
   for (const item of interactions) {
@@ -86,16 +102,41 @@ export function historyWithClientReplies(
   }
 
   const extras: ContactInteraction[] = [];
-  for (const reply of replies) {
+  const pending: HistoryReply[] = [
+    ...replies.map((reply) => ({
+      id: reply.id,
+      contact_id: reply.contact_id,
+      subject: reply.subject,
+      body: reply.body,
+      occurred_at: reply.occurred_at,
+      created_by: reply.created_by,
+      created_at: reply.created_at,
+      summaryPrefix: "Email reply:" as const,
+    })),
+    ...campaignReplies.map((reply) => ({
+      id: reply.id,
+      contact_id: reply.contact_id,
+      subject: reply.subject,
+      body: reply.body,
+      occurred_at: reply.occurred_at,
+      created_by: reply.created_by,
+      created_at: reply.created_at,
+      summaryPrefix: "Campaign reply:" as const,
+    })),
+  ];
+  for (const reply of pending) {
     if (!reply.id || seen.has(reply.id)) continue;
     seen.add(reply.id);
     const subject = trimmed(reply.subject) || "(no subject)";
+    const body = (reply.body ?? "").replace(/\s+/g, " ").trim();
     extras.push({
       id: `reply:${reply.id}`,
-      contact_id: reply.contact_id,
+      contact_id: reply.contact_id ?? "",
       type: "email",
       occurred_at: reply.occurred_at,
-      summary: `Email reply: ${subject} (reply ${reply.id})`,
+      summary: body
+        ? `${reply.summaryPrefix} ${subject} — ${body} (reply ${reply.id})`
+        : `${reply.summaryPrefix} ${subject} (reply ${reply.id})`,
       created_by: reply.created_by || "system",
       created_at: reply.created_at || reply.occurred_at,
     });
@@ -276,7 +317,7 @@ async function buildEmailInteractionDisplays(
           ? replySender(reply.from_name, reply.contact_name, reply.from_email)
           : "Client",
         subject: trimmed(reply?.subject) || parsed.subject,
-        body: trimmed(reply?.body) || parsed.snippet,
+        body: (reply?.body ?? "").trim() || parsed.snippet,
       });
       continue;
     }

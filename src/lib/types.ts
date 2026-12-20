@@ -275,6 +275,7 @@ export type CampaignCommunicationReply = {
   occurred_at: string;
   created_by: string;
   created_at: string;
+  campaign_name?: string | null;
 };
 
 export type ClientEmailSendSource = "client" | "project" | "integrations";

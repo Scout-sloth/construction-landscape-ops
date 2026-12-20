@@ -12,6 +12,7 @@ import { sendContactEmail } from "@/actions/email";
 import { PageHeader } from "@/components/page-header";
 import { isEmailConfigured } from "@/lib/email";
 import { listClientEmailRepliesForContact } from "@/lib/email/client-mail";
+import { listCampaignRepliesForContact } from "@/lib/email/inbound-reply";
 import {
   describeEmailInteractions,
   historyWithClientReplies,
@@ -21,7 +22,11 @@ import {
   listFollowUpsForContact,
   listInteractionsForContact,
 } from "@/lib/queries/contacts";
-import type { ClientEmailReply, ClientEmailSendSource } from "@/lib/types";
+import type {
+  CampaignCommunicationReply,
+  ClientEmailReply,
+  ClientEmailSendSource,
+} from "@/lib/types";
 import { listTemplates } from "@/lib/queries/projects";
 import { formatDate, formatDateTime, localDateTimeInputValue } from "@/lib/format";
 import { INTERACTION_TYPES, PIPELINE_STAGES } from "@/lib/types";
@@ -54,6 +59,56 @@ function sendSourceLabel(source: ClientEmailSendSource | null | undefined): stri
     default:
       return "Client send";
   }
+}
+
+type VisibleEmailReply = {
+  id: string;
+  from_name: string;
+  from_email: string;
+  contact_name: string | null;
+  subject: string;
+  body: string;
+  occurred_at: string;
+  sourceLabel: string;
+  campaignId: string | null;
+  senderContactId: string | null;
+};
+
+function visibleReplies(
+  clientReplies: ClientEmailReply[],
+  campaignReplies: CampaignCommunicationReply[],
+): VisibleEmailReply[] {
+  const rows: VisibleEmailReply[] = [
+    ...clientReplies.map((item) => ({
+      id: item.id,
+      from_name: item.from_name,
+      from_email: item.from_email,
+      contact_name: item.replier_contact_name ?? null,
+      subject: item.subject,
+      body: item.body,
+      occurred_at: item.occurred_at,
+      sourceLabel: sendSourceLabel(item.send_source),
+      campaignId: null,
+      senderContactId: item.replier_contact_id,
+    })),
+    ...campaignReplies.map((item) => ({
+      id: item.id,
+      from_name: item.from_name,
+      from_email: item.from_email,
+      contact_name: item.contact_name ?? null,
+      subject: item.subject,
+      body: item.body,
+      occurred_at: item.occurred_at,
+      sourceLabel: item.campaign_name
+        ? `Campaign · ${item.campaign_name}`
+        : "Campaign reply",
+      campaignId: item.campaign_id,
+      senderContactId: item.contact_id,
+    })),
+  ];
+  return rows.sort(
+    (a, b) => new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime(),
+  );
 }
 
 export default async function ContactPage({
@@ -90,6 +145,7 @@ async function ContactDetail({
   ]);
   if (!contact) notFound();
   let emailReplies: ClientEmailReply[] = [];
+  let campaignReplies: CampaignCommunicationReply[] = [];
   let emailRepliesUnavailable = false;
   try {
     emailReplies = await listClientEmailRepliesForContact(id);
@@ -98,7 +154,19 @@ async function ContactDetail({
     const message = error instanceof Error ? error.message : "query_failed";
     console.error("[crm] client email replies unavailable:", message);
   }
-  const history = historyWithClientReplies(interactions, emailReplies);
+  try {
+    campaignReplies = await listCampaignRepliesForContact(id);
+  } catch (error) {
+    emailRepliesUnavailable = true;
+    const message = error instanceof Error ? error.message : "query_failed";
+    console.error("[crm] campaign email replies unavailable:", message);
+  }
+  const visibleEmailReplies = visibleReplies(emailReplies, campaignReplies);
+  const history = historyWithClientReplies(
+    interactions,
+    emailReplies,
+    campaignReplies,
+  );
   let emailDisplays = new Map<
     string,
     { sender: string; subject: string; body: string }
@@ -357,26 +425,27 @@ async function ContactDetail({
           Email replies
         </h2>
         <p className="muted" style={{ margin: "0 0 1rem", maxWidth: 720 }}>
-          Replies to emails sent from this client, a linked project, or Integrations
-          appear here. The From sender is matched or added as a client.
+          Campaign replies and replies to emails sent from this client, a linked
+          project, or Integrations appear here. The full reply text is stored and
+          shown below. The From sender is matched or added as a client.
         </p>
-        {emailRepliesUnavailable ? (
+        {emailRepliesUnavailable && visibleEmailReplies.length === 0 ? (
           <p className="muted" style={{ margin: 0 }}>
             Email replies could not be loaded. The rest of this client page is
             still available.
           </p>
-        ) : emailReplies.length === 0 ? (
+        ) : visibleEmailReplies.length === 0 ? (
           <p className="muted" style={{ margin: 0 }}>
             No inbound replies yet.
           </p>
         ) : (
           <ul className="reply-list">
-            {emailReplies.map((item) => (
+            {visibleEmailReplies.map((item) => (
               <li key={item.id} className="reply-item">
                 <div className="row space-between wrap" style={{ gap: "0.5rem" }}>
                   <div>
                     <strong>
-                      {item.from_name || item.replier_contact_name || item.from_email}
+                      {item.from_name || item.contact_name || item.from_email}
                     </strong>
                     <span className="muted" style={{ marginLeft: "0.4rem", fontSize: "0.85rem" }}>
                       {item.from_email}
@@ -385,7 +454,7 @@ async function ContactDetail({
                   <span className="muted" style={{ fontSize: "0.85rem" }}>
                     {formatDateTime(item.occurred_at)}
                     {" · "}
-                    {sendSourceLabel(item.send_source)}
+                    {item.sourceLabel}
                   </span>
                 </div>
                 {item.subject ? (
@@ -396,11 +465,22 @@ async function ContactDetail({
                     {item.body}
                   </p>
                 ) : null}
-                {item.replier_contact_id &&
-                item.replier_contact_id !== contact.id ? (
+                {item.campaignId ? (
                   <div style={{ marginTop: "0.4rem" }}>
                     <Link
-                      href={`/crm/${item.replier_contact_id}`}
+                      href={`/campaigns/${item.campaignId}`}
+                      className="muted"
+                      style={{ fontSize: "0.85rem" }}
+                    >
+                      Open campaign
+                    </Link>
+                  </div>
+                ) : null}
+                {item.senderContactId &&
+                item.senderContactId !== contact.id ? (
+                  <div style={{ marginTop: "0.4rem" }}>
+                    <Link
+                      href={`/crm/${item.senderContactId}`}
                       className="muted"
                       style={{ fontSize: "0.85rem" }}
                     >
@@ -480,12 +560,9 @@ async function ContactDetail({
                         {emailDisplay.subject}
                       </p>
                       {emailDisplay.body ? (
-                        <details className="interaction-message">
-                          <summary>Message</summary>
-                          <p className="interaction-message-body">
-                            {emailDisplay.body}
-                          </p>
-                        </details>
+                        <p className="interaction-email-body">
+                          {emailDisplay.body}
+                        </p>
                       ) : null}
                     </div>
                   ) : (
