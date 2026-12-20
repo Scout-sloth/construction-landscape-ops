@@ -35,6 +35,12 @@ export const MIGRATION_SENTINELS = {
     ["live", "contact_email_replies"],
     ["sandbox", "contact_email_replies"],
   ],
+  "019_audiences.sql": [
+    ["live", "audiences"],
+    ["sandbox", "audiences"],
+    ["live", "audience_members"],
+    ["sandbox", "audience_members"],
+  ],
 };
 
 /** @type {Record<string, Array<[string, string, string]>>} schema, table, column */
@@ -48,6 +54,10 @@ export const MIGRATION_COLUMN_SENTINELS = {
     ["sandbox", "campaign_communications", "sent_at"],
     ["live", "campaign_communications", "send_result"],
     ["sandbox", "campaign_communications", "send_result"],
+  ],
+  "019_audiences.sql": [
+    ["live", "campaign_recipient_groups", "audience_id"],
+    ["sandbox", "campaign_recipient_groups", "audience_id"],
   ],
 };
 

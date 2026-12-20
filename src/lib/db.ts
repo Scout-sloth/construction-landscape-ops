@@ -79,6 +79,12 @@ const MIGRATION_SENTINELS: Record<string, Array<[string, string]>> = {
     ["live", "contact_email_replies"],
     ["sandbox", "contact_email_replies"],
   ],
+  "019_audiences.sql": [
+    ["live", "audiences"],
+    ["sandbox", "audiences"],
+    ["live", "audience_members"],
+    ["sandbox", "audience_members"],
+  ],
 };
 
 const MIGRATION_COLUMN_SENTINELS: Record<
@@ -94,6 +100,10 @@ const MIGRATION_COLUMN_SENTINELS: Record<
     ["sandbox", "campaign_communications", "sent_at"],
     ["live", "campaign_communications", "send_result"],
     ["sandbox", "campaign_communications", "send_result"],
+  ],
+  "019_audiences.sql": [
+    ["live", "campaign_recipient_groups", "audience_id"],
+    ["sandbox", "campaign_recipient_groups", "audience_id"],
   ],
 };
 

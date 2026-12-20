@@ -18,6 +18,8 @@ export type EnvTables = {
   campaign_communications: string;
   campaign_communication_replies: string;
   campaign_recipient_groups: string;
+  audiences: string;
+  audience_members: string;
 };
 
 const SHARED = {
@@ -46,6 +48,8 @@ export function tablesFor(environment: AppEnvironment): EnvTables {
     campaign_communications: `${environment}.campaign_communications`,
     campaign_communication_replies: `${environment}.campaign_communication_replies`,
     campaign_recipient_groups: `${environment}.campaign_recipient_groups`,
+    audiences: `${environment}.audiences`,
+    audience_members: `${environment}.audience_members`,
   };
 }
 
