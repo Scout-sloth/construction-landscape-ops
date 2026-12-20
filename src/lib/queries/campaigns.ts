@@ -137,10 +137,14 @@ export async function listCampaignCommunications(campaignId: string) {
 export async function listCampaignRecipientGroups(campaignId: string) {
   await ensureSeedData();
   return envSql<CampaignRecipientGroup>((t) => ({
-    text: `select *
-     from ${t.campaign_recipient_groups}
-     where campaign_id = $1
-     order by sort_order asc, created_at asc`,
+    text: `select rg.*,
+            a.name as audience_name,
+            a.source_kind as audience_source_kind,
+            a.integration_status as audience_integration_status
+     from ${t.campaign_recipient_groups} rg
+     left join ${t.audiences} a on a.id = rg.audience_id
+     where rg.campaign_id = $1
+     order by rg.sort_order asc, rg.created_at asc`,
     params: [campaignId],
   }));
 }

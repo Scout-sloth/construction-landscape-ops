@@ -527,6 +527,65 @@ export async function addCampaignRecipientGroup(formData: FormData) {
   revalidateCampaign(campaignId);
 }
 
+export async function addCampaignSavedAudience(formData: FormData) {
+  await requireViewer();
+  const campaignId = str(formData, "campaign_id");
+  const audienceId = str(formData, "audience_id");
+  if (!campaignId || !audienceId) {
+    throw new Error("Campaign and audience are required");
+  }
+
+  await applyCampaignDateTransitions();
+  const campaign = await getCampaignRow(campaignId);
+  if (!campaign) throw new Error("Campaign not found in this environment");
+  await ensureCampaignStages(campaign.environment, campaign.id, campaign.status);
+  const stages = await listStagesForCampaign(campaignId);
+  if (isCampaignAudienceLocked(stages)) {
+    throw new Error(
+      "Recipient groups are locked after leaving Audience & communications",
+    );
+  }
+
+  const audienceRows = await envSql<{
+    id: string;
+    name: string;
+    description: string;
+  }>((t) => ({
+    text: `select id, name, description from ${t.audiences} where id = $1`,
+    params: [audienceId],
+  }));
+  const audience = audienceRows[0];
+  if (!audience) throw new Error("Audience not found in this environment");
+
+  const sortRows = await envSql<{ next: string }>((t) => ({
+    text: `select coalesce(max(sort_order), 0) + 1 as next
+           from ${t.campaign_recipient_groups}
+           where campaign_id = $1`,
+    params: [campaignId],
+  }));
+
+  await envSql((t) => ({
+    text: `insert into ${t.campaign_recipient_groups}
+      (id, campaign_id, name, description, source_kind, audience_id, sort_order)
+     values ($1, $2, $3, $4, 'audience', $5, $6)`,
+    params: [
+      newId(),
+      campaignId,
+      audience.name,
+      audience.description,
+      audience.id,
+      Number(sortRows[0]?.next ?? 1),
+    ],
+  }));
+
+  await envSql((t) => ({
+    text: `update ${t.campaigns} set updated_at = now() where id = $1`,
+    params: [campaignId],
+  }));
+
+  revalidateCampaign(campaignId);
+}
+
 export async function removeCampaignRecipientGroup(formData: FormData) {
   await requireViewer();
   const id = str(formData, "id");

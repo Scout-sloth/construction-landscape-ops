@@ -32,7 +32,34 @@ export type CampaignCommunicationSendStatus =
   | "blocked_placeholder"
   | "failed"
   | "partial";
-export type RecipientGroupSourceKind = "placeholder";
+export type RecipientGroupSourceKind = "placeholder" | "audience";
+
+export type AudienceSourceKind = "manual_crm" | "excel" | "integration";
+export type AudienceIntegrationStatus = "stub" | "not_connected";
+
+export type Audience = {
+  id: string;
+  name: string;
+  description: string;
+  source_kind: AudienceSourceKind;
+  integration_key: IntegrationKey | null;
+  integration_status: AudienceIntegrationStatus | null;
+  source_meta: Record<string, unknown> | string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  member_count?: number;
+};
+
+export type AudienceMember = {
+  id: string;
+  audience_id: string;
+  contact_id: string | null;
+  email: string;
+  display_name: string;
+  created_at: string;
+  contact_name?: string | null;
+};
 
 /**
  * Built-in asset kinds. Stored as free text so custom types can be added
@@ -296,6 +323,10 @@ export type CampaignRecipientGroup = {
   name: string;
   description: string;
   source_kind: RecipientGroupSourceKind;
+  audience_id: string | null;
+  audience_name?: string | null;
+  audience_source_kind?: AudienceSourceKind | null;
+  audience_integration_status?: AudienceIntegrationStatus | null;
   sort_order: number;
   created_at: string;
 };
@@ -331,6 +362,40 @@ export function formatAssetType(assetType: string | null | undefined): string {
   const key = (assetType ?? "").trim();
   if (!key) return "Asset";
   return ASSET_TYPE_LABELS[key] ?? key;
+}
+
+export function parseAudienceMeta(
+  value: Record<string, unknown> | string | null | undefined,
+): Record<string, unknown> {
+  return parseAssetMetadata(value);
+}
+
+export function formatAudienceSourceKind(
+  sourceKind: string | null | undefined,
+): string {
+  switch (sourceKind) {
+    case "manual_crm":
+      return "CRM selection";
+    case "excel":
+      return "Excel upload";
+    case "integration":
+      return "External integration";
+    default:
+      return sourceKind ?? "—";
+  }
+}
+
+export function formatAudienceIntegrationStatus(
+  status: string | null | undefined,
+): string {
+  switch (status) {
+    case "stub":
+      return "Stub — not connected";
+    case "not_connected":
+      return "Not connected";
+    default:
+      return "";
+  }
 }
 
 export function parseAssetMetadata(

@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import {
   addCampaignCommunication,
   addCampaignRecipientGroup,
+  addCampaignSavedAudience,
   advanceCampaignStage,
   deleteCampaign,
   logCampaignCommunicationReply,
@@ -32,6 +33,7 @@ import {
   localDateTimeInputValue,
 } from "@/lib/format";
 import { listAssets } from "@/lib/queries/assets";
+import { listAudiences } from "@/lib/queries/audiences";
 import {
   getCampaign,
   listCampaignCommunicationReplies,
@@ -47,6 +49,8 @@ import {
   formatCampaignCommunicationIntent,
   formatCampaignSendStatus,
   formatCampaignStatus,
+  formatAudienceIntegrationStatus,
+  formatAudienceSourceKind,
 } from "@/lib/types";
 
 function stageErrorMessage(reason: string | undefined): string | null {
@@ -382,6 +386,7 @@ async function CampaignDetail({
     recipientGroups,
     emailAssets,
     replies,
+    savedAudiences,
   ] = await Promise.all([
     getCampaign(id),
     listCampaignStages(id),
@@ -389,6 +394,7 @@ async function CampaignDetail({
     listCampaignRecipientGroups(id),
     listAssets("email"),
     listCampaignCommunicationReplies(id),
+    listAudiences(),
   ]);
   if (!campaign) notFound();
 
@@ -400,9 +406,23 @@ async function CampaignDetail({
   const communicationsEditable = isCampaignCommunicationsEditable(stages);
   const adHocAllowed = isCampaignAdHocSendAllowed(stages);
   const emailReady = isEmailConfigured();
+  function groupResolvesEmails(group: (typeof recipientGroups)[number]) {
+    if (group.source_kind === "placeholder") return false;
+    if (group.source_kind !== "audience") return false;
+    if (group.audience_source_kind === "integration") return false;
+    return true;
+  }
   const groupsArePlaceholder =
     recipientGroups.length === 0 ||
-    recipientGroups.every((group) => group.source_kind === "placeholder");
+    !recipientGroups.some(groupResolvesEmails);
+  const attachedAudienceIds = new Set(
+    recipientGroups
+      .map((group) => group.audience_id)
+      .filter((value): value is string => Boolean(value)),
+  );
+  const audiencesAvailableToAttach = savedAudiences.filter(
+    (audience) => !attachedAudienceIds.has(audience.id),
+  );
   const scheduledCommunications = communications.filter(
     (item) => (item.intent || "scheduled") !== "ad_hoc",
   );
@@ -1044,13 +1064,15 @@ async function CampaignDetail({
             <p className="muted" style={{ margin: "0.35rem 0 0" }}>
               {audienceLocked
                 ? "Locked after leaving Audience & communications."
-                : "Placeholder only — not sourced from CRM, lists, or segments. Real audience sourcing comes later."}
+                : "Attach saved audiences from Assets or add a placeholder group for planning only."}
             </p>
           </div>
           {audienceLocked ? (
             <span className="badge badge-warn">Locked</span>
+          ) : groupsArePlaceholder ? (
+            <span className="badge badge-warn">No resolvable emails</span>
           ) : (
-            <span className="badge badge-warn">Placeholder</span>
+            <span className="badge badge-live">Audience attached</span>
           )}
         </div>
 
@@ -1076,7 +1098,27 @@ async function CampaignDetail({
                   <td style={{ fontWeight: 600 }}>{group.name}</td>
                   <td className="muted">{group.description || "—"}</td>
                   <td>
-                    <span className="badge badge-warn">placeholder</span>
+                    {group.source_kind === "audience" ? (
+                      <span className="row wrap" style={{ gap: "0.35rem" }}>
+                        <span className="badge">Saved audience</span>
+                        {group.audience_source_kind === "integration" ? (
+                          <span className="badge badge-warn">
+                            {formatAudienceIntegrationStatus(
+                              group.audience_integration_status,
+                            ) || "Stub"}
+                          </span>
+                        ) : group.audience_source_kind ? (
+                          <span className="muted" style={{ fontSize: "0.85rem" }}>
+                            {formatAudienceSourceKind(group.audience_source_kind)}
+                          </span>
+                        ) : null}
+                        {group.audience_id ? (
+                          <Link href={`/assets/audiences/${group.audience_id}`}>View</Link>
+                        ) : null}
+                      </span>
+                    ) : (
+                      <span className="badge badge-warn">placeholder</span>
+                    )}
                   </td>
                   {audienceLocked ? null : (
                     <td>
@@ -1098,6 +1140,64 @@ async function CampaignDetail({
         )}
 
         {audienceLocked ? null : (
+          <>
+          <form
+            action={addCampaignSavedAudience}
+            className="stack"
+            style={{
+              padding: "1rem",
+              borderRadius: 14,
+              border: "1px solid var(--line)",
+              background: "rgba(22, 53, 40, 0.04)",
+              marginBottom: "1rem",
+            }}
+            autoComplete="off"
+          >
+            <input type="hidden" name="campaign_id" value={campaign.id} />
+            <h3 style={{ margin: 0, fontSize: "1rem" }}>Attach saved audience</h3>
+            <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
+              CRM and Excel audiences resolve members for Resend delivery. Integration stubs
+              attach for planning but do not import contacts yet.
+            </p>
+            {audiencesAvailableToAttach.length === 0 ? (
+              <p className="muted" style={{ margin: 0 }}>
+                No unattached audiences.{" "}
+                <Link href="/assets/audiences/new">Create one in Assets</Link>.
+              </p>
+            ) : (
+              <div className="row wrap" style={{ gap: "0.75rem", alignItems: "flex-end" }}>
+                <div className="field" style={{ flex: "1 1 240px", margin: 0 }}>
+                  <label htmlFor="audience_id">Audience</label>
+                  <select
+                    id="audience_id"
+                    name="audience_id"
+                    required
+                    defaultValue=""
+                    disabled={activeKey !== "audience"}
+                  >
+                    <option value="" disabled>
+                      Select audience
+                    </option>
+                    {audiencesAvailableToAttach.map((audience) => (
+                      <option key={audience.id} value={audience.id}>
+                        {audience.name} · {formatAudienceSourceKind(audience.source_kind)}
+                        {audience.source_kind === "integration"
+                          ? " (stub)"
+                          : ` · ${audience.member_count ?? 0} members`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <button
+                  className="btn"
+                  type="submit"
+                  disabled={activeKey !== "audience"}
+                >
+                  Attach audience
+                </button>
+              </div>
+            )}
+          </form>
           <form
             action={addCampaignRecipientGroup}
             className="stack"
@@ -1148,6 +1248,7 @@ async function CampaignDetail({
               </button>
             </div>
           </form>
+          </>
         )}
       </section>
 
