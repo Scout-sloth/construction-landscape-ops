@@ -7,9 +7,11 @@ export async function listAssets(assetType?: string) {
   const shared = sharedTables();
   const type = assetType?.trim();
   if (type) {
+    // Type labels are stored lowercase, but older rows can differ by case.
+    // An exact match hides those email assets and leaves Attach disabled.
     return sql<Asset>(
       `select * from ${shared.assets}
-       where asset_type = $1
+       where lower(trim(asset_type)) = lower($1)
        order by updated_at desc, name asc`,
       [type],
     );

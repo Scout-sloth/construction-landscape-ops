@@ -813,8 +813,10 @@ async function CampaignDetail({
               <p className="muted" style={{ margin: 0 }}>
                 No email assets yet.{" "}
                 <Link href="/assets/new">Create one in the asset library</Link>.
+                Attach stays unavailable until an email asset exists.
               </p>
-            ) : (
+            ) : null}
+            {emailAssets.length === 0 ? null : (
               <div className="form-grid">
                 <div className="field" style={{ gridColumn: "1 / -1" }}>
                   <label htmlFor="asset_id">Email asset</label>
@@ -851,6 +853,13 @@ async function CampaignDetail({
                 className="btn"
                 type="submit"
                 disabled={emailAssets.length === 0 || !communicationsEditable}
+                title={
+                  !communicationsEditable
+                    ? "Available on Audience & communications and In flight"
+                    : emailAssets.length === 0
+                      ? "Create an email asset before attaching"
+                      : undefined
+                }
               >
                 Attach scheduled communication
               </button>
