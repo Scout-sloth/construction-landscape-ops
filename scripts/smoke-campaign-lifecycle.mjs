@@ -89,7 +89,7 @@ async function applyCloseout() {
          on s.campaign_id = c.id and s.stage_key = 'in_flight'
        where s.status = 'active'
          and c.end_date is not null
-         and c.end_date <= $1::date`,
+         and c.end_date < $1::date`,
       [today],
     );
     for (const row of rows.rows) {
@@ -119,6 +119,7 @@ const ids = {
   planning: id(),
   inFlightFuture: id(),
   inFlightEnded: id(),
+  inFlightEndsToday: id(),
 };
 
 try {
@@ -179,6 +180,15 @@ try {
   );
   await seedStages(ids.inFlightEnded, "in_flight");
 
+  await db.query(
+    `insert into live.campaigns (id, name, status, start_date, end_date, notes)
+     values ($1, 'smoke-inflight-ends-today', 'active', $2, $3, '')
+     on conflict (id) do update set status = excluded.status,
+       start_date = excluded.start_date, end_date = excluded.end_date`,
+    [ids.inFlightEndsToday, ymdOffset(-1), today],
+  );
+  await seedStages(ids.inFlightEndsToday, "in_flight");
+
   await applyCloseout();
 
   const campaigns = await db.query(
@@ -217,6 +227,14 @@ try {
   }
   if (activeByCampaign[ids.inFlightEnded] !== "closeout") {
     failures.push(`ended stage: got ${activeByCampaign[ids.inFlightEnded]}`);
+  }
+  if (byId[ids.inFlightEndsToday] !== "active") {
+    failures.push(`ends-today status: got ${byId[ids.inFlightEndsToday]}`);
+  }
+  if (activeByCampaign[ids.inFlightEndsToday] !== "in_flight") {
+    failures.push(
+      `ends-today stage: got ${activeByCampaign[ids.inFlightEndsToday]}`,
+    );
   }
 
   // Closeout must not auto-complete

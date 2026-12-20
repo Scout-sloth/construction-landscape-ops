@@ -46,6 +46,17 @@ export function isCampaignCommunicationsLocked(
 }
 
 /**
+ * Attach / reschedule / remove is allowed only while Audience or In flight
+ * is the active stage. Define is too early; Closeout is locked.
+ */
+export function isCampaignCommunicationsEditable(
+  stages: Pick<CampaignStage, "stage_key" | "status">[],
+): boolean {
+  const key = activeCampaignStageKey(stages);
+  return key === "audience" || key === "in_flight";
+}
+
+/**
  * Ad hoc compose/send is In flight only — not Define, Audience, or Closeout.
  */
 export function isCampaignAdHocSendAllowed(
@@ -167,9 +178,11 @@ export async function ensureAllCampaignStages(): Promise<void> {
 }
 
 /**
- * Auto-advance In flight → Closeout & monitoring when end_date is reached.
- * Stage 4 stays open (never auto-completes). Start date does not auto-advance
- * into In flight — that stays a manual Complete like project stages.
+ * Auto-advance In flight → Closeout & monitoring after the end date has passed.
+ * The end date itself stays In flight so scheduled communications can still be
+ * attached, rescheduled, and sent on that last Pacific day. Stage 4 stays open
+ * (never auto-completes). Start date does not auto-advance into In flight —
+ * that stays a manual Complete like project stages.
  */
 export async function applyCampaignDateTransitions(
   today = todayPacificYmd(),
@@ -189,7 +202,7 @@ export async function applyCampaignDateTransitions(
          on s.campaign_id = c.id and s.stage_key = 'in_flight'
        where s.status = 'active'
          and c.end_date is not null
-         and c.end_date <= $1::date`,
+         and c.end_date < $1::date`,
       [today],
     );
 
