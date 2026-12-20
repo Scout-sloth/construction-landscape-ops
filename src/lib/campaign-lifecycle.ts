@@ -48,12 +48,24 @@ export function isCampaignCommunicationsLocked(
 /**
  * Attach / reschedule / remove is allowed only while Audience or In flight
  * is the active stage. Define is too early; Closeout is locked.
+ *
+ * Current rows use stage_key audience / in_flight. If an older row is active
+ * under a different key, the second and third stages are still the scheduling
+ * window. Define and Closeout stay closed.
  */
 export function isCampaignCommunicationsEditable(
-  stages: Pick<CampaignStage, "stage_key" | "status">[],
+  stages: Pick<CampaignStage, "stage_key" | "status" | "sort_order">[],
 ): boolean {
-  const key = activeCampaignStageKey(stages);
-  return key === "audience" || key === "in_flight";
+  const active = stages.find((s) => s.status === "active");
+  if (!active) return false;
+  if (active.stage_key === "audience" || active.stage_key === "in_flight") {
+    return true;
+  }
+  if (active.stage_key === "define" || active.stage_key === "closeout") {
+    return false;
+  }
+  const order = Number(active.sort_order);
+  return order === 2 || order === 3;
 }
 
 /**

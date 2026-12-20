@@ -77,7 +77,7 @@ function redirectCampaignCommError(campaignId: string, reason: string): never {
 }
 
 function communicationsEditBlockReason(
-  stages: Pick<CampaignStage, "stage_key" | "status">[],
+  stages: Pick<CampaignStage, "stage_key" | "status" | "sort_order">[],
 ): string | null {
   if (isCampaignCommunicationsEditable(stages)) return null;
   if (isCampaignCommunicationsLocked(stages)) return "locked";
